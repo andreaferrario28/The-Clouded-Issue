@@ -38,6 +38,11 @@
             <button type="button" class="btn btn-outline" data-mode="all" aria-pressed="true">Tutti</button>
             <button type="button" class="btn btn-outline" data-mode="day" aria-pressed="false">Per giorno</button>
             <button type="button" class="btn btn-outline" data-mode="individual" aria-pressed="false">Singoli</button>
+            <button type="button" class="btn btn-outline" data-mode="mean" aria-pressed="false">Media</button>
+          </div>
+          <div class="plotter-layouts" role="group" aria-label="Disposizione dei valori">
+            <button type="button" class="btn btn-outline" data-layout="radial" aria-pressed="true" aria-controls="plotterResults">Assi</button>
+            <button type="button" class="btn btn-outline" data-layout="perimeter" aria-pressed="false" aria-controls="plotterResults">Perimetro</button>
           </div>
           <div class="plotter-zoom" id="plotterZoom" role="group" aria-label="Dimensione dei grafici" hidden>
             <button type="button" id="plotterZoomOut" aria-label="Riduci i grafici" aria-controls="plotterResults">−</button>
@@ -58,6 +63,12 @@
                 <option value="salute">Salute</option>
                 <option value="energia">Energia</option>
                 <option value="economia">Economia</option>
+              </select>
+            </label>
+            <label for="plotterOrder" hidden>Ordina per
+              <select id="plotterOrder">
+                <option value="ascending">Frequenza crescente</option>
+                <option value="descending">Frequenza decrescente</option>
               </select>
             </label>
           </div>

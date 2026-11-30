@@ -326,6 +326,7 @@ main {
 
 .plotter-controls,
 .plotter-modes,
+.plotter-layouts,
 .plotter-filters {
   display: flex;
   flex-wrap: wrap;
@@ -338,12 +339,14 @@ main {
   gap: 0.75rem;
 }
 
-.plotter-modes .btn {
+.plotter-modes .btn,
+.plotter-layouts .btn {
   padding: 0.45rem 0.8rem;
   font-weight: 400;
 }
 
-.plotter-modes .btn[aria-pressed="true"] {
+.plotter-modes .btn[aria-pressed="true"],
+.plotter-layouts .btn[aria-pressed="true"] {
   background: var(--ink);
   color: var(--surface);
 }
@@ -406,6 +409,26 @@ main {
   --plotter-zoom: 1;
   width: 100%;
   display: block;
+}
+
+.plotter-mean-values {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.4rem 1.5rem;
+  margin: 0 0 0.75rem;
+  font-size: 0.85rem;
+}
+
+.plotter-mean-values div {
+  display: flex;
+  gap: 0.4rem;
+}
+
+.plotter-mean-values dd {
+  margin: 0;
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
 }
 
 .plotter-overview {
@@ -508,6 +531,11 @@ main {
   stroke-dasharray: 5 5;
 }
 
+.plotter-quadrant-tick {
+  stroke: var(--muted);
+  stroke-width: 2;
+}
+
 .plotter-labels {
   fill: var(--ink);
   stroke: var(--surface);
@@ -531,12 +559,30 @@ main {
   fill: var(--accent);
 }
 
+.plotter-perimeter-node {
+  fill: var(--surface);
+  stroke: var(--accent);
+  stroke-width: 1.6;
+  stroke-opacity: 0.55;
+  paint-order: normal;
+}
+
+.plotter-perimeter-node.is-selected {
+  stroke-width: 2.5;
+  stroke-opacity: 1;
+}
+
 .plotter-line {
   fill: none;
   stroke: var(--accent);
   stroke-width: var(--plotter-ink-width, 1.5);
   stroke-opacity: 0.52;
   vector-effect: non-scaling-stroke;
+}
+
+.plotter-line.plotter-mean-line {
+  stroke-width: 2.25;
+  stroke-opacity: 1;
 }
 
 .plotter-node {
@@ -636,6 +682,16 @@ main {
 }
 
 @media (max-width: 480px) {
+  .plotter-controls {
+    gap: 0.5rem;
+  }
+
+  .plotter-modes .btn,
+  .plotter-layouts .btn {
+    padding: 0.35rem 0.5rem;
+    font-size: 0.85rem;
+  }
+
   .plotter-filters {
     display: grid;
     grid-template-columns: 1.35fr 1fr;
@@ -645,6 +701,10 @@ main {
 
   .plotter-filters label {
     min-width: 0;
+  }
+
+  .plotter-filters label[for="plotterOrder"] {
+    grid-column: 1 / -1;
   }
 
   .plotter-filters select {

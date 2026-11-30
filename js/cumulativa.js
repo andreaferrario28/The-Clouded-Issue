@@ -4,7 +4,9 @@ document.addEventListener('DOMContentLoaded', () => {
   const countLabel = document.getElementById('scenarioCount');
   const parameter = document.getElementById('plotterParameter');
   const scenarioTypeFilter = document.getElementById('plotterScenarioType');
+  const order = document.getElementById('plotterOrder');
   const modes = document.querySelectorAll('.plotter-modes [data-mode]');
+  const layouts = document.querySelectorAll('.plotter-layouts [data-layout]');
   const preview = document.getElementById('plotterPreview');
   const previewCode = document.getElementById('plotterPreviewCode');
   const previewData = document.getElementById('plotterPreviewData');
@@ -16,8 +18,10 @@ document.addEventListener('DOMContentLoaded', () => {
   const zoomIn = document.getElementById('plotterZoomIn');
   const zoomFit = document.getElementById('plotterZoomFit');
   const zoomValue = document.getElementById('plotterZoomValue');
+  const overviewSteps = [0.5, 0.75, 1, 1.25, 1.5, 2, 2.5, 3];
   const zoomSteps = {
-    all: [0.5, 0.75, 1, 1.25, 1.5, 2, 2.5, 3],
+    all: overviewSteps,
+    mean: overviewSteps,
     individual: [0.1, 0.12, 0.15, 0.2, 0.25, 0.35, 0.5, 0.75, 1],
   };
   const zoomIndices = Object.fromEntries(
@@ -28,6 +32,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const ns = 'http://www.w3.org/2000/svg';
   const center = 400;
   const radii = [92, 170, 248, 320];
+  const meanFormat = new Intl.NumberFormat('it-IT', { maximumFractionDigits: 2 });
   const inkTolerance = 0.01;
   const axes = [
     { key: 'ambiente', name: 'Ambiente', x: 0, y: -1, dx: 0, dy: -10, labelX: center, labelY: 37 },
@@ -36,6 +41,7 @@ document.addEventListener('DOMContentLoaded', () => {
     { key: 'economia', name: 'Economia', x: -1, y: 0, dx: -10, dy: 6, labelX: 36, labelY: center, rotation: -90 },
   ];
   let mode = 'all';
+  let layout = 'radial';
   let selection = null;
   let chartId = 0;
   const inkOffsets = buildInkOffsets(SCENARIO_RECORDS);
@@ -57,7 +63,7 @@ document.addEventListener('DOMContentLoaded', () => {
     zoomIndices[mode] = Math.min(steps.length - 1, Math.max(0, index));
     const activeIndex = zoomIndices[mode];
     const scale = steps[activeIndex];
-    const viewport = mode === 'all' ? results.querySelector('.plotter-overview') : null;
+    const viewport = results.querySelector('.plotter-overview');
     const graph = viewport?.firstElementChild;
     const width = graph?.getBoundingClientRect().width || 0;
     const x = !centerOverview && width > viewport?.clientWidth
@@ -79,9 +85,9 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   function fitZoom() {
-    if (mode === 'all') {
+    if (mode !== 'individual') {
       sizeOverview();
-      setZoom(zoomSteps.all.indexOf(1), true);
+      if (zoomSteps[mode]) setZoom(zoomSteps[mode].indexOf(1), true);
       return;
     }
     const availableHeight = window.innerHeight - results.getBoundingClientRect().top;
@@ -103,13 +109,21 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   function scenarioDistances(scenario) {
-    return axes.map(axis => radii[scenario[axis.key] - 1]);
+    return axes.map(axis => {
+      const index = scenario[axis.key] - 1;
+      const lower = Math.floor(index);
+      return radii[lower] + (radii[Math.ceil(index)] - radii[lower]) * (index - lower);
+    });
+  }
+
+  function scenarioSignature(scenario) {
+    return axes.map(axis => scenario[axis.key]).join(',');
   }
 
   function buildInkOffsets(records) {
     const groups = new Map();
     for (const record of records) {
-      const key = scenarioDistances(record).join(',');
+      const key = scenarioSignature(record);
       if (!groups.has(key)) groups.set(key, []);
       groups.get(key).push(record.id);
     }
@@ -130,37 +144,67 @@ document.addEventListener('DOMContentLoaded', () => {
     };
   }
 
-  function scenarioPath(distances, offset, noise) {
-    const points = axes.map((axis, index) => point(axis, distances[index]));
-    const limit = Math.max(...distances);
+  function inkVariation(limit, offset, noise) {
     const tolerance = inkTolerance * radii.at(-1);
 
     // Lo scarto è proporzionato al raggio del grafico e resta entro il cerchio dello scenario.
-    function vary(position) {
+    return position => {
       const x = position.x - center;
       const y = position.y - center;
       const radius = Math.hypot(x, y);
       let radial = offset === undefined ? 0.78 * noise() : 0.86 * offset + 0.12 * noise();
-      if (radius === limit) radial = (radial - 1) / 2;
+      if (Math.abs(radius - limit) < 1e-8) radial = (radial - 1) / 2;
       const tangent = 0.18 * noise();
       const shiftedX = x + tolerance * (x * radial - y * tangent) / radius;
       const shiftedY = y + tolerance * (y * radial + x * tangent) / radius;
       const scale = Math.min(1, limit / Math.hypot(shiftedX, shiftedY));
       return { x: center + scale * shiftedX, y: center + scale * shiftedY };
-    }
+    };
+  }
 
+  function coordinates({ x, y }) {
+    return `${x.toFixed(3)} ${y.toFixed(3)}`;
+  }
+
+  function scenarioPath(distances, vary) {
+    const points = axes.map((axis, index) => point(axis, distances[index]));
     const apices = points.map(vary);
     const control = (near, far) => ({
       x: center + 0.87 * (near.x - center) + 0.46 * (far.x - center),
       y: center + 0.87 * (near.y - center) + 0.46 * (far.y - center),
     });
-    const coordinates = ({ x, y }) => `${x.toFixed(3)} ${y.toFixed(3)}`;
     const segments = points.map((from, index) => {
       const next = (index + 1) % points.length;
       const to = points[next];
       const first = vary(control(from, to));
       const second = vary(control(to, from));
       return `C ${coordinates(first)} ${coordinates(second)} ${coordinates(apices[next])}`;
+    });
+    return { d: `M ${coordinates(apices[0])} ${segments.join(' ')} Z`, apices };
+  }
+
+  function perimeterAngle(axisIndex, levelIndex) {
+    return -90 + (4 * axisIndex + levelIndex + 0.5) * 22.5;
+  }
+
+  function perimeterPoint(angle, radius) {
+    const radians = angle * Math.PI / 180;
+    return { x: center + radius * Math.cos(radians), y: center + radius * Math.sin(radians) };
+  }
+
+  function perimeterPath(scenario, vary) {
+    const radius = radii.at(-1);
+    const points = axes.map((axis, index) =>
+      perimeterPoint(perimeterAngle(index, scenario[axis.key] - 1), radius)
+    );
+    const apices = points.map(vary);
+    const segments = apices.map((from, index) => {
+      const to = apices[(index + 1) % apices.length];
+      const control = {
+        x: center + 0.38 * (from.x + to.x - 2 * center),
+        y: center + 0.38 * (from.y + to.y - 2 * center),
+      };
+      return `Q ${coordinates(control)} ${coordinates(to)}`;
     });
     return { d: `M ${coordinates(apices[0])} ${segments.join(' ')} Z`, apices };
   }
@@ -215,29 +259,7 @@ document.addEventListener('DOMContentLoaded', () => {
     trace?.focus({ preventScroll: true });
   }
 
-  function drawChart(records, label) {
-    const clipPrefix = `plotter-limit-${++chartId}`;
-    const selectedAxis = axes.find(axis => axis.key === parameter.value);
-    const groups = new Map();
-    const graph = svgElement('svg', {
-      class: 'plotter-graph',
-      viewBox: '0 0 800 800',
-      role: 'group',
-      'aria-label': label,
-    });
-    const grid = svgElement('g', { class: 'plotter-grid', 'aria-hidden': 'true' });
-    const labels = svgElement('g', { class: 'plotter-labels', 'aria-hidden': 'true' });
-    const series = svgElement('g', { class: 'plotter-traces' });
-    const defs = svgElement('defs');
-    graph.append(defs, grid, series, labels);
-
-    for (const radius of radii) {
-      const ring = svgElement('circle', { cx: center, cy: center, r: radius });
-      const clip = svgElement('clipPath', { id: `${clipPrefix}-${radius}` });
-      clip.append(ring.cloneNode());
-      defs.append(clip);
-      grid.append(ring);
-    }
+  function drawRadialAxes(grid, labels, selectedAxis) {
     for (const axis of axes) {
       const selected = axis === selectedAxis;
       const end = point(axis, radii.at(-1));
@@ -260,20 +282,106 @@ document.addEventListener('DOMContentLoaded', () => {
         }, `0${index + 1}`));
       });
     }
+  }
+
+  function drawPerimeterGuides(grid, labels, selectedAxis) {
+    const radius = radii.at(-1);
+    for (const [axisIndex, axis] of axes.entries()) {
+      const inner = point(axis, radius - 7);
+      const outer = point(axis, radius + 7);
+      grid.append(svgElement('line', {
+        class: 'plotter-quadrant-tick',
+        x1: inner.x, y1: inner.y, x2: outer.x, y2: outer.y,
+      }));
+      const selected = axis === selectedAxis;
+      const middle = perimeterAngle(axisIndex, 1.5);
+      const name = perimeterPoint(middle, radius + 52);
+      const rotation = (middle + 180) % 180 - 90;
+      labels.append(svgElement('text', {
+        class: selected ? 'plotter-axis-name is-selected' : 'plotter-axis-name',
+        x: name.x,
+        y: name.y,
+        transform: `rotate(${rotation} ${name.x} ${name.y})`,
+        'dominant-baseline': 'middle',
+      }, axis.name.toUpperCase()));
+
+      radii.forEach((_, index) => {
+        const angle = perimeterAngle(axisIndex, index);
+        const mark = perimeterPoint(angle, radius);
+        const number = perimeterPoint(angle, radius + 21);
+        labels.append(svgElement('rect', {
+          class: selected ? 'plotter-perimeter-node is-selected' : 'plotter-perimeter-node',
+          x: mark.x - 6,
+          y: mark.y - 6,
+          width: 12,
+          height: 12,
+          transform: `rotate(${angle} ${mark.x} ${mark.y})`,
+        }), svgElement('text', {
+          x: number.x,
+          y: number.y,
+          'text-anchor': 'middle',
+          'dominant-baseline': 'middle',
+        }, `0${index + 1}`));
+      });
+    }
+  }
+
+  function drawChart(records, label, mean) {
+    const clipPrefix = `plotter-limit-${++chartId}`;
+    const selectedAxis = axes.find(axis => axis.key === parameter.value);
+    const groups = new Map();
+    const perimeter = layout === 'perimeter';
+    const guideRadii = perimeter ? [radii.at(-1)] : radii;
+    const graph = svgElement('svg', {
+      class: 'plotter-graph',
+      'data-layout': layout,
+      viewBox: '0 0 800 800',
+      role: mean ? 'img' : 'group',
+      'aria-label': label,
+    });
+    const grid = svgElement('g', { class: 'plotter-grid', 'aria-hidden': 'true' });
+    const labels = svgElement('g', { class: 'plotter-labels', 'aria-hidden': 'true' });
+    const series = svgElement('g', { class: 'plotter-traces' });
+    const defs = svgElement('defs');
+    graph.append(defs, grid, series, labels);
+
+    for (const radius of guideRadii) {
+      const ring = svgElement('circle', { cx: center, cy: center, r: radius });
+      const clip = svgElement('clipPath', { id: `${clipPrefix}-${radius}` });
+      clip.append(ring.cloneNode());
+      defs.append(clip);
+      grid.append(ring);
+    }
+    if (perimeter) drawPerimeterGuides(grid, labels, selectedAxis);
+    else drawRadialAxes(grid, labels, selectedAxis);
+
+    if (mean) {
+      const unchanged = position => position;
+      const { d, apices } = perimeter
+        ? perimeterPath(mean, unchanged)
+        : scenarioPath(scenarioDistances(mean), unchanged);
+      series.append(svgElement('path', { class: 'plotter-line plotter-mean-line', d }));
+      if (selectedAxis) {
+        const { x, y } = apices[axes.indexOf(selectedAxis)];
+        series.append(svgElement('circle', { class: 'plotter-node', cx: x, cy: y, r: 4 }));
+      }
+    }
 
     for (const scenario of records) {
       const distances = scenarioDistances(scenario);
-      const signature = distances.join(',');
+      const signature = scenarioSignature(scenario);
       if (!groups.has(signature)) groups.set(signature, []);
       const matching = groups.get(signature);
       matching.push(scenario);
       const noise = inkNoise(scenario.id);
-      const { d, apices } = scenarioPath(distances, inkOffsets.get(scenario.id), noise);
+      const limit = perimeter ? radii.at(-1) : Math.max(...distances);
+      const vary = inkVariation(limit, inkOffsets.get(scenario.id), noise);
+      const { d, apices } = perimeter ? perimeterPath(scenario, vary) : scenarioPath(distances, vary);
       const path = svgElement('path', {
         class: 'plotter-line',
         d,
         style: `--plotter-ink-width: ${(1.29 + 0.23 * noise()).toFixed(2)}`,
-        'clip-path': `url(#${clipPrefix}-${Math.max(...distances)})`,
+        'clip-path': `url(#${clipPrefix}-${limit})`,
       });
 
       const trace = svgElement('a', {
@@ -301,7 +409,7 @@ document.addEventListener('DOMContentLoaded', () => {
     return graph;
   }
 
-  function makeCard(records, title, subtitle, scenario) {
+  function makeCard(records, title, subtitle, scenario, frequency) {
     const figure = document.createElement('figure');
     figure.className = 'plotter-card';
     const caption = document.createElement('figcaption');
@@ -312,6 +420,14 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     heading.textContent = title;
     caption.append(heading);
+    if (scenario) {
+      const occurrences = document.createElement('span');
+      occurrences.className = 'plotter-card-frequency';
+      occurrences.title = frequency === 1 ? '1 scenario con questi valori' : `${frequency} scenari con questi valori`;
+      occurrences.setAttribute('aria-label', occurrences.title);
+      occurrences.textContent = `×${frequency}`;
+      caption.append(occurrences);
+    }
     if (subtitle) {
       const small = document.createElement('span');
       small.textContent = subtitle;
@@ -346,6 +462,45 @@ document.addEventListener('DOMContentLoaded', () => {
     return count === 1 ? '1 scenario' : `${count} scenari`;
   }
 
+  function individualCards(records) {
+    const groups = new Map();
+    for (const record of records) {
+      const key = scenarioSignature(record);
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(record);
+    }
+    const direction = order.value === 'descending' ? -1 : 1;
+    return [...groups.values()]
+      .sort((first, second) => direction * (first.length - second.length))
+      .flatMap(group => group.map(record => {
+        const { day } = scenarioOccurrence(record);
+        return makeCard([record], record.id, day ? formatScenarioDay(day) : '', record, group.length);
+      }));
+  }
+
+  function meanScenario(records) {
+    return Object.fromEntries(axes.map(({ key }) => {
+      const total = records.reduce((sum, record) => sum + record[key], 0);
+      return [key, total / records.length];
+    }));
+  }
+
+  function meanValues(mean) {
+    const values = document.createElement('dl');
+    values.className = 'plotter-mean-values';
+    values.setAttribute('aria-label', 'Valori medi per ambito');
+    for (const { key, name } of axes) {
+      const row = document.createElement('div');
+      const label = document.createElement('dt');
+      const value = document.createElement('dd');
+      label.textContent = name;
+      value.textContent = meanFormat.format(mean[key]);
+      row.append(label, value);
+      values.append(row);
+    }
+    return values;
+  }
+
   function render() {
     const total = SCENARIO_RECORDS.length;
     const requestedType = scenarioTypeFilter.value;
@@ -364,29 +519,29 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     message.hidden = !message.textContent;
     zoom.hidden = !zoomSteps[mode] || !records.length;
-    results.className = `plotter-results plotter-results--${mode}`;
+    order.closest('label').hidden = mode !== 'individual';
+    results.className = `plotter-results plotter-results--${mode === 'mean' ? 'all' : mode}`;
     traces.clear();
 
     if (!records.length) results.replaceChildren();
     else if (mode === 'day') results.replaceChildren(...byDay(records));
-    else if (mode === 'individual') {
-      results.replaceChildren(...records.map(record => {
-        const { day } = scenarioOccurrence(record);
-        return makeCard([record], record.id, day ? formatScenarioDay(day) : '', record);
-      }));
-    } else {
-      const graph = drawChart(records, `Grafico cumulativo · ${scenarioCount(records.length)}`);
+    else if (mode === 'individual') results.replaceChildren(...individualCards(records));
+    else {
+      const mean = mode === 'mean' ? meanScenario(records) : null;
+      const title = mean ? 'Scenario medio' : 'Grafico cumulativo';
+      const graph = drawChart(mean ? [] : records, `${title} · ${scenarioCount(records.length)}`, mean);
       const viewport = document.createElement('div');
       viewport.className = 'plotter-overview';
       viewport.tabIndex = 0;
       viewport.setAttribute('role', 'region');
-      viewport.setAttribute('aria-label', 'Area scorrevole del grafico cumulativo');
+      viewport.setAttribute('aria-label', title);
       viewport.append(graph);
       results.replaceChildren(viewport);
+      if (mean) results.prepend(meanValues(mean));
       sizeOverview();
     }
     setZoom(zoomIndices[mode], true);
-    showPreview(records.includes(selection) ? selection : null);
+    showPreview(traces.has(selection?.id) ? selection : null);
   }
 
   for (const button of modes) {
@@ -397,8 +552,17 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
+  for (const button of layouts) {
+    button.addEventListener('click', () => {
+      layout = button.dataset.layout;
+      for (const choice of layouts) choice.setAttribute('aria-pressed', String(choice === button));
+      render();
+    });
+  }
+
   parameter.addEventListener('change', render);
   scenarioTypeFilter.addEventListener('change', render);
+  order.addEventListener('change', render);
   zoomOut.addEventListener('click', () => setZoom(zoomIndices[mode] - 1));
   zoomIn.addEventListener('click', () => setZoom(zoomIndices[mode] + 1));
   zoomFit.addEventListener('click', fitZoom);
