@@ -3,23 +3,32 @@ document.addEventListener('DOMContentLoaded', () => {
   const message = document.getElementById('plotterMessage');
   const countLabel = document.getElementById('scenarioCount');
   const parameter = document.getElementById('plotterParameter');
-  const level = document.getElementById('plotterLevel');
+  const scenarioTypeFilter = document.getElementById('plotterScenarioType');
   const modes = document.querySelectorAll('.plotter-modes [data-mode]');
   const preview = document.getElementById('plotterPreview');
   const previewCode = document.getElementById('plotterPreviewCode');
   const previewData = document.getElementById('plotterPreviewData');
   const previewLink = document.getElementById('plotterPreviewLink');
+  const previewMatches = document.getElementById('plotterPreviewMatches');
+  const previewMatch = document.getElementById('plotterPreviewMatch');
   const zoom = document.getElementById('plotterZoom');
   const zoomOut = document.getElementById('plotterZoomOut');
   const zoomIn = document.getElementById('plotterZoomIn');
   const zoomFit = document.getElementById('plotterZoomFit');
   const zoomValue = document.getElementById('plotterZoomValue');
-  const zoomSteps = [0.15, 0.2, 0.25, 0.35, 0.5, 0.75, 1];
+  const zoomSteps = {
+    all: [0.5, 0.75, 1, 1.25, 1.5, 2, 2.5, 3],
+    individual: [0.1, 0.12, 0.15, 0.2, 0.25, 0.35, 0.5, 0.75, 1],
+  };
+  const zoomIndices = Object.fromEntries(
+    Object.entries(zoomSteps).map(([view, steps]) => [view, steps.indexOf(1)])
+  );
   const traces = new Map();
 
   const ns = 'http://www.w3.org/2000/svg';
   const center = 400;
   const radii = [92, 170, 248, 320];
+  const inkTolerance = 0.01;
   const axes = [
     { key: 'ambiente', name: 'Ambiente', x: 0, y: -1, dx: 0, dy: -10, labelX: center, labelY: 37 },
     { key: 'salute', name: 'Salute', x: 1, y: 0, dx: 10, dy: 6, labelX: 764, labelY: center, rotation: 90 },
@@ -28,20 +37,55 @@ document.addEventListener('DOMContentLoaded', () => {
   ];
   let mode = 'all';
   let selection = null;
-  let zoomIndex = zoomSteps.length - 1;
+  let chartId = 0;
+  const inkOffsets = buildInkOffsets(SCENARIO_RECORDS);
 
-  function setZoom(index) {
-    zoomIndex = Math.min(zoomSteps.length - 1, Math.max(0, index));
-    const scale = zoomSteps[zoomIndex];
+  for (const { name, min, max } of SCENARIO_TYPES) {
+    scenarioTypeFilter.append(new Option(`${name} · ${min}–${max}`, name));
+  }
+
+  function sizeOverview() {
+    const viewport = results.querySelector('.plotter-overview');
+    if (!viewport) return;
+    const top = viewport.getBoundingClientRect().top + window.scrollY;
+    viewport.style.setProperty('--plotter-overview-height', `${Math.max(120, window.innerHeight - top - 16)}px`);
+  }
+
+  function setZoom(index, centerOverview = false) {
+    const steps = zoomSteps[mode];
+    if (!steps) return;
+    zoomIndices[mode] = Math.min(steps.length - 1, Math.max(0, index));
+    const activeIndex = zoomIndices[mode];
+    const scale = steps[activeIndex];
+    const viewport = mode === 'all' ? results.querySelector('.plotter-overview') : null;
+    const graph = viewport?.firstElementChild;
+    const width = graph?.getBoundingClientRect().width || 0;
+    const x = !centerOverview && width > viewport?.clientWidth
+      ? (viewport.scrollLeft + viewport.clientWidth / 2) / width : 0.5;
+    const y = !centerOverview && width > viewport?.clientHeight
+      ? (viewport.scrollTop + viewport.clientHeight / 2) / width : 0.5;
+
     results.style.setProperty('--plotter-zoom', scale);
+    results.toggleAttribute('data-compact', scale <= 0.15);
     zoomValue.value = `${Math.round(scale * 100)}%`;
-    zoomOut.disabled = zoomIndex === 0;
-    zoomIn.disabled = zoomIndex === zoomSteps.length - 1;
+    zoomOut.disabled = activeIndex === 0;
+    zoomIn.disabled = activeIndex === steps.length - 1;
+
+    if (graph) {
+      const scaledWidth = graph.getBoundingClientRect().width;
+      viewport.scrollLeft = scaledWidth * x - viewport.clientWidth / 2;
+      viewport.scrollTop = scaledWidth * y - viewport.clientHeight / 2;
+    }
   }
 
   function fitZoom() {
+    if (mode === 'all') {
+      sizeOverview();
+      setZoom(zoomSteps.all.indexOf(1), true);
+      return;
+    }
     const availableHeight = window.innerHeight - results.getBoundingClientRect().top;
-    for (let index = zoomSteps.length - 1; index >= 0; index--) {
+    for (let index = zoomSteps.individual.length - 1; index >= 0; index--) {
       setZoom(index);
       if (results.getBoundingClientRect().height <= availableHeight) break;
     }
@@ -58,36 +102,67 @@ document.addEventListener('DOMContentLoaded', () => {
     return { x: center + axis.x * radius, y: center + axis.y * radius };
   }
 
-  function scenarioEllipse(scenario) {
-    const [top, right, bottom, left] = axes.map(axis => radii[scenario[axis.key] - 1]);
-    const horizontalShift = right - left;
-    const verticalShift = bottom - top;
-    const imbalance = Math.max(Math.abs(horizontalShift), Math.abs(verticalShift));
-    const tiltAmount = 0.02 + 0.28 * (1 - imbalance / (radii.at(-1) - radii[0]));
-    const tilt = Math.sign(horizontalShift - verticalShift || 1) * tiltAmount;
+  function scenarioDistances(scenario) {
+    return axes.map(axis => radii[scenario[axis.key] - 1]);
+  }
 
-    // Il termine misto inclina l’ellisse e si annulla sui quattro assi.
-    const xx = 1 / (left * right);
-    const yy = 1 / (top * bottom);
-    const xy = tilt * Math.sqrt(xx * yy);
-    const linearX = -horizontalShift * xx;
-    const linearY = -verticalShift * yy;
-    const determinant = xx * yy - xy * xy;
-    const offsetX = (xy * linearY - yy * linearX) / (2 * determinant);
-    const offsetY = (xy * linearX - xx * linearY) / (2 * determinant);
-    const scale = 2 - linearX * offsetX - linearY * offsetY;
-    const difference = Math.hypot(xx - yy, 2 * xy);
-    const angle = Math.atan2(2 * xy, xx - yy) * 90 / Math.PI;
-    const cx = center + offsetX;
-    const cy = center + offsetY;
+  function buildInkOffsets(records) {
+    const groups = new Map();
+    for (const record of records) {
+      const key = scenarioDistances(record).join(',');
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(record.id);
+    }
+    const offsets = new Map();
+    for (const ids of groups.values()) {
+      if (ids.length < 2) continue;
+      ids.sort().forEach((id, index) => offsets.set(id, 2 * index / (ids.length - 1) - 1));
+    }
+    return offsets;
+  }
 
-    return {
-      cx,
-      cy,
-      rx: Math.sqrt(scale / (xx + yy + difference)),
-      ry: Math.sqrt(scale / (xx + yy - difference)),
-      transform: `rotate(${angle} ${cx} ${cy})`,
+  function inkNoise(id) {
+    let seed = 2166136261;
+    for (const character of id) seed = Math.imul(seed ^ character.charCodeAt(0), 16777619);
+    return () => {
+      seed = (Math.imul(seed, 1664525) + 1013904223) | 0;
+      return (seed >>> 0) / 0x80000000 - 1;
     };
+  }
+
+  function scenarioPath(distances, offset, noise) {
+    const points = axes.map((axis, index) => point(axis, distances[index]));
+    const limit = Math.max(...distances);
+    const tolerance = inkTolerance * radii.at(-1);
+
+    // Lo scarto è proporzionato al raggio del grafico e resta entro il cerchio dello scenario.
+    function vary(position) {
+      const x = position.x - center;
+      const y = position.y - center;
+      const radius = Math.hypot(x, y);
+      let radial = offset === undefined ? 0.78 * noise() : 0.86 * offset + 0.12 * noise();
+      if (radius === limit) radial = (radial - 1) / 2;
+      const tangent = 0.18 * noise();
+      const shiftedX = x + tolerance * (x * radial - y * tangent) / radius;
+      const shiftedY = y + tolerance * (y * radial + x * tangent) / radius;
+      const scale = Math.min(1, limit / Math.hypot(shiftedX, shiftedY));
+      return { x: center + scale * shiftedX, y: center + scale * shiftedY };
+    }
+
+    const apices = points.map(vary);
+    const control = (near, far) => ({
+      x: center + 0.87 * (near.x - center) + 0.46 * (far.x - center),
+      y: center + 0.87 * (near.y - center) + 0.46 * (far.y - center),
+    });
+    const coordinates = ({ x, y }) => `${x.toFixed(3)} ${y.toFixed(3)}`;
+    const segments = points.map((from, index) => {
+      const next = (index + 1) % points.length;
+      const to = points[next];
+      const first = vary(control(from, to));
+      const second = vary(control(to, from));
+      return `C ${coordinates(first)} ${coordinates(second)} ${coordinates(apices[next])}`;
+    });
+    return { d: `M ${coordinates(apices[0])} ${segments.join(' ')} Z`, apices };
   }
 
   function scenarioLink(scenario) {
@@ -99,7 +174,7 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   function showPreview(scenario) {
-    const previousTrace = traces.get(selection?.id);
+    const previousTrace = traces.get(selection?.id)?.node;
     previousTrace?.classList.remove('is-highlighted');
     previousTrace?.removeAttribute('aria-current');
     selection = scenario;
@@ -107,17 +182,24 @@ document.addEventListener('DOMContentLoaded', () => {
     results.classList.toggle('has-selection', Boolean(scenario));
     if (!scenario) return;
 
-    const trace = traces.get(scenario.id);
-    trace.classList.add('is-highlighted');
-    trace.setAttribute('aria-current', 'true');
+    const { node, matching } = traces.get(scenario.id);
+    node.classList.add('is-highlighted');
+    node.setAttribute('aria-current', 'true');
     const { day, time } = scenarioOccurrence(scenario);
+    const { type, total } = scenario;
     const rows = [
+      ['Tipo di scenario', type],
+      ['Punteggio totale', `${total}/16`],
       ['Data di inserimento', day ? formatScenarioDay(day) : 'Non disponibile'],
       ['Ora di inserimento', time || 'Non disponibile'],
       ...axes.map(axis => [axis.name, `${scenario[axis.key]}/4`]),
     ];
     previewCode.textContent = scenario.id;
     previewLink.href = scenarioLink(scenario);
+    previewMatches.hidden = matching.length < 2;
+    previewMatch.replaceChildren(...matching.map(record =>
+      new Option(record.id, record.id, false, record === scenario)
+    ));
     previewData.replaceChildren(...rows.flatMap(([name, value]) => {
       const term = document.createElement('dt');
       const description = document.createElement('dd');
@@ -128,13 +210,15 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   function closePreview() {
-    const trace = traces.get(selection?.id);
+    const trace = traces.get(selection?.id)?.node;
     showPreview(null);
     trace?.focus({ preventScroll: true });
   }
 
   function drawChart(records, label) {
+    const clipPrefix = `plotter-limit-${++chartId}`;
     const selectedAxis = axes.find(axis => axis.key === parameter.value);
+    const groups = new Map();
     const graph = svgElement('svg', {
       class: 'plotter-graph',
       viewBox: '0 0 800 800',
@@ -144,10 +228,15 @@ document.addEventListener('DOMContentLoaded', () => {
     const grid = svgElement('g', { class: 'plotter-grid', 'aria-hidden': 'true' });
     const labels = svgElement('g', { class: 'plotter-labels', 'aria-hidden': 'true' });
     const series = svgElement('g', { class: 'plotter-traces' });
-    graph.append(grid, series, labels);
+    const defs = svgElement('defs');
+    graph.append(defs, grid, series, labels);
 
     for (const radius of radii) {
-      grid.append(svgElement('circle', { cx: center, cy: center, r: radius }));
+      const ring = svgElement('circle', { cx: center, cy: center, r: radius });
+      const clip = svgElement('clipPath', { id: `${clipPrefix}-${radius}` });
+      clip.append(ring.cloneNode());
+      defs.append(clip);
+      grid.append(ring);
     }
     for (const axis of axes) {
       const selected = axis === selectedAxis;
@@ -173,9 +262,18 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     for (const scenario of records) {
-      const ellipse = svgElement('ellipse', {
+      const distances = scenarioDistances(scenario);
+      const signature = distances.join(',');
+      if (!groups.has(signature)) groups.set(signature, []);
+      const matching = groups.get(signature);
+      matching.push(scenario);
+      const noise = inkNoise(scenario.id);
+      const { d, apices } = scenarioPath(distances, inkOffsets.get(scenario.id), noise);
+      const path = svgElement('path', {
         class: 'plotter-line',
-        ...scenarioEllipse(scenario),
+        d,
+        style: `--plotter-ink-width: ${(1.29 + 0.23 * noise()).toFixed(2)}`,
+        'clip-path': `url(#${clipPrefix}-${Math.max(...distances)})`,
       });
 
       const trace = svgElement('a', {
@@ -184,13 +282,12 @@ document.addEventListener('DOMContentLoaded', () => {
         'aria-label': `Scenario ${scenarioLabel(scenario)}`,
         'aria-controls': preview.id,
       });
-      trace.append(svgElement('title', {}, scenarioLabel(scenario)), ellipse);
+      trace.append(svgElement('title', {}, scenarioLabel(scenario)), path);
 
-      const hit = ellipse.cloneNode();
-      hit.setAttribute('class', 'plotter-hit');
+      const hit = svgElement('path', { class: 'plotter-hit', d });
       trace.append(hit);
       if (selectedAxis) {
-        const { x, y } = point(selectedAxis, radii[scenario[selectedAxis.key] - 1]);
+        const { x, y } = apices[axes.indexOf(selectedAxis)];
         trace.append(svgElement('circle', { class: 'plotter-node', cx: x, cy: y, r: 4 }));
       }
       trace.addEventListener('click', event => {
@@ -198,7 +295,7 @@ document.addEventListener('DOMContentLoaded', () => {
         event.preventDefault();
         showPreview(scenario);
       });
-      traces.set(scenario.id, trace);
+      traces.set(scenario.id, { node: trace, matching });
       series.append(trace);
     }
     return graph;
@@ -209,13 +306,22 @@ document.addEventListener('DOMContentLoaded', () => {
     figure.className = 'plotter-card';
     const caption = document.createElement('figcaption');
     const heading = document.createElement(scenario ? 'a' : 'h2');
-    if (scenario) heading.href = scenarioLink(scenario);
+    if (scenario) {
+      heading.href = scenarioLink(scenario);
+      heading.title = `${scenario.type} · ${scenario.total}/16`;
+    }
     heading.textContent = title;
     caption.append(heading);
     if (subtitle) {
       const small = document.createElement('span');
       small.textContent = subtitle;
       caption.append(small);
+    }
+    if (scenario) {
+      const score = document.createElement('span');
+      score.className = 'plotter-card-score';
+      score.textContent = heading.title;
+      caption.append(score);
     }
     figure.append(caption, drawChart(records, scenario ? scenarioLabel(scenario) : title));
     return figure;
@@ -242,12 +348,10 @@ document.addEventListener('DOMContentLoaded', () => {
 
   function render() {
     const total = SCENARIO_RECORDS.length;
-    const requestedLevel = Number(level.value);
-    const records = SCENARIO_RECORDS.filter(scenario =>
-      !requestedLevel || axes.some(axis =>
-        (!parameter.value || axis.key === parameter.value) && scenario[axis.key] === requestedLevel
-      )
-    );
+    const requestedType = scenarioTypeFilter.value;
+    const records = requestedType
+      ? SCENARIO_RECORDS.filter(scenario => scenario.type === requestedType)
+      : SCENARIO_RECORDS;
 
     countLabel.textContent = records.length === total
       ? scenarioCount(total)
@@ -259,7 +363,7 @@ document.addEventListener('DOMContentLoaded', () => {
       message.textContent = 'Gli scenari senza data di raccolta sono riuniti in «Senza data».';
     }
     message.hidden = !message.textContent;
-    zoom.hidden = mode !== 'individual' || !records.length;
+    zoom.hidden = !zoomSteps[mode] || !records.length;
     results.className = `plotter-results plotter-results--${mode}`;
     traces.clear();
 
@@ -272,8 +376,16 @@ document.addEventListener('DOMContentLoaded', () => {
       }));
     } else {
       const graph = drawChart(records, `Grafico cumulativo · ${scenarioCount(records.length)}`);
-      results.replaceChildren(graph);
+      const viewport = document.createElement('div');
+      viewport.className = 'plotter-overview';
+      viewport.tabIndex = 0;
+      viewport.setAttribute('role', 'region');
+      viewport.setAttribute('aria-label', 'Area scorrevole del grafico cumulativo');
+      viewport.append(graph);
+      results.replaceChildren(viewport);
+      sizeOverview();
     }
+    setZoom(zoomIndices[mode], true);
     showPreview(records.includes(selection) ? selection : null);
   }
 
@@ -286,14 +398,25 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   parameter.addEventListener('change', render);
-  level.addEventListener('change', render);
-  zoomOut.addEventListener('click', () => setZoom(zoomIndex - 1));
-  zoomIn.addEventListener('click', () => setZoom(zoomIndex + 1));
+  scenarioTypeFilter.addEventListener('change', render);
+  zoomOut.addEventListener('click', () => setZoom(zoomIndices[mode] - 1));
+  zoomIn.addEventListener('click', () => setZoom(zoomIndices[mode] + 1));
   zoomFit.addEventListener('click', fitZoom);
   preview.querySelector('button').addEventListener('click', closePreview);
+  previewMatch.addEventListener('change', () => {
+    const matching = traces.get(selection?.id)?.matching;
+    const scenario = matching?.find(record => record.id === previewMatch.value);
+    if (scenario) showPreview(scenario);
+  });
+  document.addEventListener('click', event => {
+    if (selection && !preview.contains(event.target) && !event.target.closest?.('.plotter-series')) {
+      showPreview(null);
+    }
+  });
   document.addEventListener('keydown', event => {
     if (event.key === 'Escape' && selection) closePreview();
   });
-  setZoom(zoomIndex);
+  window.addEventListener('resize', sizeOverview);
+  new ResizeObserver(sizeOverview).observe(document.querySelector('.plotter-toolbar'));
   render();
 });

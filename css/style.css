@@ -378,7 +378,8 @@ main {
   font-size: 0.82rem;
 }
 
-.plotter-filters select {
+.plotter-filters select,
+.plotter-preview-matches select {
   margin-left: 0.25rem;
   padding: 0.33rem;
   border: 1px solid var(--border-light);
@@ -402,9 +403,20 @@ main {
 }
 
 .plotter-results--all {
-  width: min(100%, max(40rem, calc(100vh - var(--header-h) - 7rem)));
-  width: min(100%, max(40rem, calc(100dvh - var(--header-h) - 7rem)));
-  margin-block: auto;
+  --plotter-zoom: 1;
+  width: 100%;
+  display: block;
+}
+
+.plotter-overview {
+  --plotter-overview-height: calc(100vh - var(--header-h) - 8rem);
+  max-height: var(--plotter-overview-height);
+  overflow: auto;
+}
+
+.plotter-overview > .plotter-graph {
+  width: calc(min(100%, var(--plotter-overview-height)) * var(--plotter-zoom));
+  margin-inline: auto;
 }
 
 .plotter-results--day {
@@ -468,6 +480,18 @@ main {
   font-size: max(0.6rem, calc(0.85rem * var(--plotter-zoom)));
 }
 
+.plotter-results--individual[data-compact] figcaption > * {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.plotter-results--individual[data-compact] .plotter-card-score {
+  display: none;
+}
+
 .plotter-graph {
   display: block;
   width: 100%;
@@ -510,7 +534,7 @@ main {
 .plotter-line {
   fill: none;
   stroke: var(--accent);
-  stroke-width: 1.5;
+  stroke-width: var(--plotter-ink-width, 1.5);
   stroke-opacity: 0.52;
   vector-effect: non-scaling-stroke;
 }
@@ -597,12 +621,38 @@ main {
   text-align: right;
 }
 
+.plotter-preview-matches:not([hidden]) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.35rem;
+  margin-bottom: 0.65rem;
+  font-size: 0.85rem;
+}
+
 .plotter-preview .btn {
   padding: 0.35rem 0.65rem;
   font-weight: 400;
 }
 
 @media (max-width: 480px) {
+  .plotter-filters {
+    display: grid;
+    grid-template-columns: 1.35fr 1fr;
+    align-items: end;
+    width: 100%;
+  }
+
+  .plotter-filters label {
+    min-width: 0;
+  }
+
+  .plotter-filters select {
+    display: block;
+    width: 100%;
+    margin: 0.25rem 0 0;
+  }
+
   .plotter-results--individual .plotter-labels {
     font-size: 24px;
   }

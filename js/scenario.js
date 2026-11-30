@@ -62,6 +62,8 @@ document.addEventListener('DOMContentLoaded', () => {
   const detailHelp = document.getElementById('scenarioDetailHelp');
   const codeList = document.getElementById('scenarioCodes');
   const creationDate = document.getElementById('scenarioCreationDate');
+  const scenarioType = document.getElementById('scenarioType');
+  const scenarioScore = document.getElementById('scenarioScore');
 
   for (const { id } of SCENARIO_RECORDS) {
     codeList.append(new Option(id));
@@ -210,6 +212,9 @@ document.addEventListener('DOMContentLoaded', () => {
     input.value = activeCodeLabel.textContent = sc.code;
     const { day } = scenarioOccurrence(sc);
     creationDate.textContent = day ? formatScenarioDay(day) : 'Non disponibile';
+    const { type, total } = classifyScenario(sc);
+    scenarioType.textContent = type;
+    scenarioScore.textContent = `${total}/16`;
     for (const [key, cell] of parameterCells) {
       cell.textContent = `${sc[key]}/4`;
       cell.title = levelNames[sc[key] - 1];

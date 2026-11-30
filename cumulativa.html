@@ -46,6 +46,11 @@
             <button type="button" id="plotterZoomFit" aria-label="Adatta i grafici allo schermo" aria-controls="plotterResults">Adatta</button>
           </div>
           <div class="plotter-filters">
+            <label for="plotterScenarioType">Tipo di scenario (somma)
+              <select id="plotterScenarioType">
+                <option value="">Tutti</option>
+              </select>
+            </label>
             <label for="plotterParameter">Ambito
               <select id="plotterParameter">
                 <option value="">Tutti</option>
@@ -53,15 +58,6 @@
                 <option value="salute">Salute</option>
                 <option value="energia">Energia</option>
                 <option value="economia">Economia</option>
-              </select>
-            </label>
-            <label for="plotterLevel">Livello
-              <select id="plotterLevel">
-                <option value="">Tutti</option>
-                <option value="1">01 · Rassicurante</option>
-                <option value="2">02 · Moderato</option>
-                <option value="3">03 · Critico</option>
-                <option value="4">04 · Estremo</option>
               </select>
             </label>
           </div>
@@ -75,6 +71,10 @@
           <h2 id="plotterPreviewCode"></h2>
           <dl id="plotterPreviewData"></dl>
         </div>
+        <label class="plotter-preview-matches" id="plotterPreviewMatches" hidden>
+          Scenari sullo stesso tracciato
+          <select id="plotterPreviewMatch"></select>
+        </label>
         <a class="btn btn-outline" id="plotterPreviewLink">Apri scenario</a>
       </aside>
     </section>
