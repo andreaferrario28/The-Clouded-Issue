@@ -50,13 +50,6 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   };
 
-  // Codici noti dalla mostra
-  const PRESET_CODES = {
-    'TCI-033': { salute: 2, economia: 1, energia: 2, ambiente: 1 },
-    'TCI-067': { salute: 2, economia: 3, energia: 3, ambiente: 3 },
-    'TCI-004': { salute: 4, economia: 4, energia: 4, ambiente: 4 },
-  };
-
   const levelNames = ['Rassicurante', 'Moderato', 'Critico', 'Estremo'];
   const parameterRows = document.getElementById('scenarioParameters');
   const details = document.getElementById('scenarioDetails');
@@ -68,9 +61,10 @@ document.addEventListener('DOMContentLoaded', () => {
   const combinedHelp = document.getElementById('scenarioCombinedHelp');
   const detailHelp = document.getElementById('scenarioDetailHelp');
   const codeList = document.getElementById('scenarioCodes');
+  const creationDate = document.getElementById('scenarioCreationDate');
 
-  for (const code of Object.keys(PRESET_CODES)) {
-    codeList.append(new Option(code));
+  for (const { id } of SCENARIO_RECORDS) {
+    codeList.append(new Option(id));
   }
 
   const parameterCells = Object.entries(EFFECTS_DB).map(([key, { name }]) => {
@@ -90,7 +84,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
   function decodeCode(raw) {
     const code = raw.trim().toUpperCase();
-    if (PRESET_CODES[code]) return { code, ...PRESET_CODES[code] };
+    const record = SCENARIO_RECORDS.find(({ id }) => id === code);
+    if (record) return { code, ...record };
 
     // Se l'utente inserisce 4 cifre (es. 2314), le usa come livelli dei 4 ambiti
     const digits = code.replace(/\D/g, '');
@@ -213,6 +208,8 @@ document.addEventListener('DOMContentLoaded', () => {
     const sc = decodeCode(code);
     currentScenario = sc;
     input.value = activeCodeLabel.textContent = sc.code;
+    const { day } = scenarioOccurrence(sc);
+    creationDate.textContent = day ? formatScenarioDay(day) : 'Non disponibile';
     for (const [key, cell] of parameterCells) {
       cell.textContent = `${sc[key]}/4`;
       cell.title = levelNames[sc[key] - 1];

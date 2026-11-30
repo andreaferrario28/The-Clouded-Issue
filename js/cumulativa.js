@@ -1,187 +1,299 @@
 document.addEventListener('DOMContentLoaded', () => {
-  const svg = document.getElementById('plotterSvg');
-  const tooltip = document.getElementById('plotterTooltip');
+  const results = document.getElementById('plotterResults');
+  const message = document.getElementById('plotterMessage');
   const countLabel = document.getElementById('scenarioCount');
-  if (!svg) return;
+  const parameter = document.getElementById('plotterParameter');
+  const level = document.getElementById('plotterLevel');
+  const modes = document.querySelectorAll('.plotter-modes [data-mode]');
+  const preview = document.getElementById('plotterPreview');
+  const previewCode = document.getElementById('plotterPreviewCode');
+  const previewData = document.getElementById('plotterPreviewData');
+  const previewLink = document.getElementById('plotterPreviewLink');
+  const zoom = document.getElementById('plotterZoom');
+  const zoomOut = document.getElementById('plotterZoomOut');
+  const zoomIn = document.getElementById('plotterZoomIn');
+  const zoomFit = document.getElementById('plotterZoomFit');
+  const zoomValue = document.getElementById('plotterZoomValue');
+  const zoomSteps = [0.15, 0.2, 0.25, 0.35, 0.5, 0.75, 1];
+  const traces = new Map();
 
-  const NS = 'http://www.w3.org/2000/svg';
-  const CX = 400;
-  const CY = 400;
-  // 4 anelli concentrici = 4 livelli di urgenza (1 rassicurante -> 4 estremo)
-  const RINGS = [75, 165, 255, 345];
-
-  const PARAM_COLORS = {
-    salute: '#EB4225',
-    economia: '#D4B30F',
-    energia: '#2058D6',
-    ambiente: '#68C68E'
-  };
-
-  const PARAM_LABELS = {
-    salute: 'Salute e vivibilità',
-    economia: 'Economia',
-    energia: 'Energia e servizi',
-    ambiente: 'Ambiente'
-  };
-
-  // Dataset di esempio degli scenari raccolti in mostra
-  const scenarios = [
-    { id: 'TCI-004', salute: 4, economia: 4, energia: 4, ambiente: 4 },
-    { id: 'TCI-011', salute: 3, economia: 2, energia: 3, ambiente: 4 },
-    { id: 'TCI-018', salute: 2, economia: 1, energia: 2, ambiente: 3 },
-    { id: 'TCI-024', salute: 4, economia: 3, energia: 3, ambiente: 4 },
-    { id: 'TCI-033', salute: 2, economia: 2, energia: 1, ambiente: 2 },
-    { id: 'TCI-039', salute: 3, economia: 4, energia: 2, ambiente: 3 },
-    { id: 'TCI-042', salute: 1, economia: 2, energia: 1, ambiente: 2 },
-    { id: 'TCI-051', salute: 4, economia: 3, energia: 4, ambiente: 3 },
-    { id: 'TCI-058', salute: 3, economia: 3, energia: 2, ambiente: 4 },
-    { id: 'TCI-067', salute: 3, economia: 3, energia: 2, ambiente: 4 },
-    { id: 'TCI-074', salute: 2, economia: 4, energia: 3, ambiente: 3 },
-    { id: 'TCI-081', salute: 1, economia: 1, energia: 2, ambiente: 1 },
-    { id: 'TCI-089', salute: 4, economia: 2, energia: 4, ambiente: 4 },
-    { id: 'TCI-095', salute: 3, economia: 2, energia: 3, ambiente: 2 },
-    { id: 'TCI-102', salute: 2, economia: 3, energia: 2, ambiente: 3 },
-    { id: 'TCI-114', salute: 4, economia: 4, energia: 3, ambiente: 4 },
-    { id: 'TCI-120', salute: 2, economia: 1, energia: 3, ambiente: 2 },
-    { id: 'TCI-128', salute: 3, economia: 3, energia: 4, ambiente: 3 }
+  const ns = 'http://www.w3.org/2000/svg';
+  const center = 400;
+  const radii = [92, 170, 248, 320];
+  const axes = [
+    { key: 'ambiente', name: 'Ambiente', x: 0, y: -1, dx: 0, dy: -10, labelX: center, labelY: 37 },
+    { key: 'salute', name: 'Salute', x: 1, y: 0, dx: 10, dy: 6, labelX: 764, labelY: center, rotation: 90 },
+    { key: 'energia', name: 'Energia', x: 0, y: 1, dx: 0, dy: 23, labelX: center, labelY: 777 },
+    { key: 'economia', name: 'Economia', x: -1, y: 0, dx: -10, dy: 6, labelX: 36, labelY: center, rotation: -90 },
   ];
+  let mode = 'all';
+  let selection = null;
+  let zoomIndex = zoomSteps.length - 1;
 
-  countLabel.textContent = `Scenari raccolti: ${scenarios.length}`;
-
-  let state = { mode: 'all', urgency: null, param: null };
-
-  function el(tag, attrs = {}) {
-    const node = document.createElementNS(NS, tag);
-    Object.entries(attrs).forEach(([k, v]) => node.setAttribute(k, v));
-    return node;
+  function setZoom(index) {
+    zoomIndex = Math.min(zoomSteps.length - 1, Math.max(0, index));
+    const scale = zoomSteps[zoomIndex];
+    results.style.setProperty('--plotter-zoom', scale);
+    zoomValue.value = `${Math.round(scale * 100)}%`;
+    zoomOut.disabled = zoomIndex === 0;
+    zoomIn.disabled = zoomIndex === zoomSteps.length - 1;
   }
 
-  function polarToXY(angleDeg, radius) {
-    const rad = ((angleDeg - 90) * Math.PI) / 180;
-    return {
-      x: CX + radius * Math.cos(rad),
-      y: CY + radius * Math.sin(rad)
-    };
-  }
-
-  // Disegna il simbolo a croce graduata stile pen plotter
-  function drawCrosshair(group, x, y, color = '#161616') {
-    const g = el('g', { stroke: color, 'stroke-width': 1 });
-    g.appendChild(el('line', { x1: x - 10, y1: y, x2: x + 10, y2: y }));
-    g.appendChild(el('line', { x1: x, y1: y - 10, x2: x, y2: y + 10 }));
-    g.appendChild(el('rect', { x: x - 3, y: y - 3, width: 6, height: 6, fill: '#FFFFFF' }));
-    group.appendChild(g);
-    return g;
-  }
-
-  function render() {
-    svg.innerHTML = '';
-
-    // 1. Cerchi concentrici
-    const ringLabels = ['RASSICURANTE', 'MODERATO', 'CRITICO', 'ESTREMO'];
-    RINGS.forEach((r, idx) => {
-      svg.appendChild(el('circle', {
-        cx: CX, cy: CY, r,
-        fill: 'none',
-        stroke: '#161616',
-        'stroke-width': idx === 3 ? 1.2 : 0.8,
-        'stroke-opacity': 0.55
-      }));
-
-      const lbl = el('text', {
-        x: CX + 6,
-        y: CY - r + 12,
-        'font-size': 9,
-        fill: '#5C5C5A'
-      });
-      lbl.textContent = ringLabels[idx];
-      svg.appendChild(lbl);
-    });
-
-    const paramsOrder = ['salute', 'economia', 'energia', 'ambiente'];
-    const sliceDeg = 360 / scenarios.length;
-
-    // Raccolta punti per filtri speciali
-    const filteredPoints = [];
-
-    // 2. Tracciati individuali (modalità cumulativa)
-    scenarios.forEach((sc, sIdx) => {
-      const baseAngle = sIdx * sliceDeg;
-      const pts = paramsOrder.map((p, pIdx) => {
-        const angle = baseAngle + (pIdx * (sliceDeg * 0.72)) / 3;
-        const level = sc[p];
-        const pos = polarToXY(angle, RINGS[level - 1]);
-        return { ...pos, param: p, level, scenario: sc };
-      });
-
-      // Disegna linea nera del visitatore
-      const showBaseLine = state.mode === 'all';
-      const poly = el('polyline', {
-        points: pts.map(p => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' '),
-        fill: 'none',
-        stroke: '#161616',
-        'stroke-width': showBaseLine ? 1.1 : 0.4,
-        'stroke-opacity': showBaseLine ? 0.8 : 0.15
-      });
-      svg.appendChild(poly);
-
-      // Disegna nodi crosshair
-      pts.forEach(pt => {
-        const isMatchUrgency = state.urgency && pt.level === state.urgency;
-        const isMatchParam = state.param && pt.param === state.param;
-
-        if (isMatchUrgency || isMatchParam) {
-          filteredPoints.push(pt);
-        }
-
-        const opacity = (state.mode === 'all' || isMatchUrgency || isMatchParam) ? 1 : 0.25;
-        const nodeGroup = el('g', { opacity, style: 'cursor:pointer;' });
-        drawCrosshair(nodeGroup, pt.x, pt.y, isMatchUrgency ? '#EB4225' : '#161616');
-
-        nodeGroup.addEventListener('mouseenter', () => {
-          tooltip.innerHTML = `
-            <strong>${pt.scenario.id}</strong><br>
-            Ambito: ${PARAM_LABELS[pt.param]}<br>
-            Livello: ${pt.level}/4 (${ringLabels[pt.level - 1]})<br>
-            <a href="mio-scenario.html?code=${pt.scenario.id}" style="color:#EB4225;text-decoration:underline;">Apri questo scenario →</a>
-          `;
-        });
-        svg.appendChild(nodeGroup);
-      });
-    });
-
-    // 3. Linea evidenziata quando è attivo un filtro (stile Slide 49)
-    if (filteredPoints.length > 1) {
-      const strokeColor = state.urgency ? '#EB4225' : PARAM_COLORS[state.param];
-      const highlightLine = el('polyline', {
-        points: filteredPoints.map(p => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' '),
-        fill: 'none',
-        stroke: strokeColor,
-        'stroke-width': 2.6
-      });
-      svg.appendChild(highlightLine);
+  function fitZoom() {
+    const availableHeight = window.innerHeight - results.getBoundingClientRect().top;
+    for (let index = zoomSteps.length - 1; index >= 0; index--) {
+      setZoom(index);
+      if (results.getBoundingClientRect().height <= availableHeight) break;
     }
   }
 
-  // Gestione pulsanti filtro
-  const buttons = document.querySelectorAll('.filter-btn');
-  buttons.forEach(btn => {
-    btn.addEventListener('click', () => {
-      buttons.forEach(b => b.classList.remove('active', 'active-accent'));
+  function svgElement(tag, attributes = {}, content) {
+    const element = document.createElementNS(ns, tag);
+    for (const [name, value] of Object.entries(attributes)) element.setAttribute(name, value);
+    if (content !== undefined) element.textContent = content;
+    return element;
+  }
 
-      if (btn.dataset.mode === 'all') {
-        state = { mode: 'all', urgency: null, param: null };
-        btn.classList.add('active');
-      } else if (btn.dataset.urgency) {
-        state = { mode: 'urgency', urgency: Number(btn.dataset.urgency), param: null };
-        btn.classList.add('active-accent');
-      } else if (btn.dataset.param) {
-        state = { mode: 'param', urgency: null, param: btn.dataset.param };
-        btn.classList.add('active');
+  function point(axis, radius) {
+    return { x: center + axis.x * radius, y: center + axis.y * radius };
+  }
+
+  function scenarioEllipse(scenario) {
+    const [top, right, bottom, left] = axes.map(axis => radii[scenario[axis.key] - 1]);
+    const horizontalShift = right - left;
+    const verticalShift = bottom - top;
+    const imbalance = Math.max(Math.abs(horizontalShift), Math.abs(verticalShift));
+    const tiltAmount = 0.02 + 0.28 * (1 - imbalance / (radii.at(-1) - radii[0]));
+    const tilt = Math.sign(horizontalShift - verticalShift || 1) * tiltAmount;
+
+    // Il termine misto inclina l’ellisse e si annulla sui quattro assi.
+    const xx = 1 / (left * right);
+    const yy = 1 / (top * bottom);
+    const xy = tilt * Math.sqrt(xx * yy);
+    const linearX = -horizontalShift * xx;
+    const linearY = -verticalShift * yy;
+    const determinant = xx * yy - xy * xy;
+    const offsetX = (xy * linearY - yy * linearX) / (2 * determinant);
+    const offsetY = (xy * linearX - xx * linearY) / (2 * determinant);
+    const scale = 2 - linearX * offsetX - linearY * offsetY;
+    const difference = Math.hypot(xx - yy, 2 * xy);
+    const angle = Math.atan2(2 * xy, xx - yy) * 90 / Math.PI;
+    const cx = center + offsetX;
+    const cy = center + offsetY;
+
+    return {
+      cx,
+      cy,
+      rx: Math.sqrt(scale / (xx + yy + difference)),
+      ry: Math.sqrt(scale / (xx + yy - difference)),
+      transform: `rotate(${angle} ${cx} ${cy})`,
+    };
+  }
+
+  function scenarioLink(scenario) {
+    return `mio-scenario.html?code=${encodeURIComponent(scenario.id)}`;
+  }
+
+  function scenarioLabel(scenario) {
+    return [scenario.id, ...axes.map(axis => `${axis.name} ${scenario[axis.key]}/4`)].join(' · ');
+  }
+
+  function showPreview(scenario) {
+    const previousTrace = traces.get(selection?.id);
+    previousTrace?.classList.remove('is-highlighted');
+    previousTrace?.removeAttribute('aria-current');
+    selection = scenario;
+    preview.hidden = !scenario;
+    results.classList.toggle('has-selection', Boolean(scenario));
+    if (!scenario) return;
+
+    const trace = traces.get(scenario.id);
+    trace.classList.add('is-highlighted');
+    trace.setAttribute('aria-current', 'true');
+    const { day, time } = scenarioOccurrence(scenario);
+    const rows = [
+      ['Data di inserimento', day ? formatScenarioDay(day) : 'Non disponibile'],
+      ['Ora di inserimento', time || 'Non disponibile'],
+      ...axes.map(axis => [axis.name, `${scenario[axis.key]}/4`]),
+    ];
+    previewCode.textContent = scenario.id;
+    previewLink.href = scenarioLink(scenario);
+    previewData.replaceChildren(...rows.flatMap(([name, value]) => {
+      const term = document.createElement('dt');
+      const description = document.createElement('dd');
+      term.textContent = name;
+      description.textContent = value;
+      return [term, description];
+    }));
+  }
+
+  function closePreview() {
+    const trace = traces.get(selection?.id);
+    showPreview(null);
+    trace?.focus({ preventScroll: true });
+  }
+
+  function drawChart(records, label) {
+    const selectedAxis = axes.find(axis => axis.key === parameter.value);
+    const graph = svgElement('svg', {
+      class: 'plotter-graph',
+      viewBox: '0 0 800 800',
+      role: 'group',
+      'aria-label': label,
+    });
+    const grid = svgElement('g', { class: 'plotter-grid', 'aria-hidden': 'true' });
+    const labels = svgElement('g', { class: 'plotter-labels', 'aria-hidden': 'true' });
+    const series = svgElement('g', { class: 'plotter-traces' });
+    graph.append(grid, series, labels);
+
+    for (const radius of radii) {
+      grid.append(svgElement('circle', { cx: center, cy: center, r: radius }));
+    }
+    for (const axis of axes) {
+      const selected = axis === selectedAxis;
+      const end = point(axis, radii.at(-1));
+      grid.append(svgElement('line', {
+        class: selected ? 'is-selected' : '', x1: center, y1: center, x2: end.x, y2: end.y,
+      }));
+      labels.append(svgElement('text', {
+        class: selected ? 'plotter-axis-name is-selected' : 'plotter-axis-name',
+        x: axis.labelX,
+        y: axis.labelY,
+        transform: axis.rotation ? `rotate(${axis.rotation} ${axis.labelX} ${axis.labelY})` : '',
+        'dominant-baseline': axis.rotation ? 'middle' : 'auto',
+      }, axis.name.toUpperCase()));
+      radii.forEach((radius, index) => {
+        const location = point(axis, radius);
+        labels.append(svgElement('text', {
+          x: location.x + axis.dx,
+          y: location.y + axis.dy,
+          'text-anchor': axis.x < 0 ? 'end' : axis.x > 0 ? 'start' : 'middle',
+        }, `0${index + 1}`));
+      });
+    }
+
+    for (const scenario of records) {
+      const ellipse = svgElement('ellipse', {
+        class: 'plotter-line',
+        ...scenarioEllipse(scenario),
+      });
+
+      const trace = svgElement('a', {
+        class: 'plotter-series',
+        href: scenarioLink(scenario),
+        'aria-label': `Scenario ${scenarioLabel(scenario)}`,
+        'aria-controls': preview.id,
+      });
+      trace.append(svgElement('title', {}, scenarioLabel(scenario)), ellipse);
+
+      const hit = ellipse.cloneNode();
+      hit.setAttribute('class', 'plotter-hit');
+      trace.append(hit);
+      if (selectedAxis) {
+        const { x, y } = point(selectedAxis, radii[scenario[selectedAxis.key] - 1]);
+        trace.append(svgElement('circle', { class: 'plotter-node', cx: x, cy: y, r: 4 }));
       }
+      trace.addEventListener('click', event => {
+        if (selection === scenario) return;
+        event.preventDefault();
+        showPreview(scenario);
+      });
+      traces.set(scenario.id, trace);
+      series.append(trace);
+    }
+    return graph;
+  }
+
+  function makeCard(records, title, subtitle, scenario) {
+    const figure = document.createElement('figure');
+    figure.className = 'plotter-card';
+    const caption = document.createElement('figcaption');
+    const heading = document.createElement(scenario ? 'a' : 'h2');
+    if (scenario) heading.href = scenarioLink(scenario);
+    heading.textContent = title;
+    caption.append(heading);
+    if (subtitle) {
+      const small = document.createElement('span');
+      small.textContent = subtitle;
+      caption.append(small);
+    }
+    figure.append(caption, drawChart(records, scenario ? scenarioLabel(scenario) : title));
+    return figure;
+  }
+
+  function byDay(records) {
+    const groups = new Map();
+    for (const record of records) {
+      const { day } = scenarioOccurrence(record);
+      if (!groups.has(day)) groups.set(day, []);
+      groups.get(day).push(record);
+    }
+    const days = [...groups.keys()].filter(Boolean).sort();
+    if (groups.has('')) days.push('');
+    return days.map(day => {
+      const group = groups.get(day);
+      return makeCard(group, day ? formatScenarioDay(day) : 'Senza data', scenarioCount(group.length));
+    });
+  }
+
+  function scenarioCount(count) {
+    return count === 1 ? '1 scenario' : `${count} scenari`;
+  }
+
+  function render() {
+    const total = SCENARIO_RECORDS.length;
+    const requestedLevel = Number(level.value);
+    const records = SCENARIO_RECORDS.filter(scenario =>
+      !requestedLevel || axes.some(axis =>
+        (!parameter.value || axis.key === parameter.value) && scenario[axis.key] === requestedLevel
+      )
+    );
+
+    countLabel.textContent = records.length === total
+      ? scenarioCount(total)
+      : `${records.length} di ${total} scenari`;
+    if (SCENARIO_RECORDS_ARE_EXAMPLES) countLabel.textContent += ' · Dati di esempio';
+    message.textContent = '';
+    if (!records.length) message.textContent = 'Nessuno scenario corrisponde ai filtri.';
+    else if (mode === 'day' && records.some(record => !scenarioOccurrence(record).day)) {
+      message.textContent = 'Gli scenari senza data di raccolta sono riuniti in «Senza data».';
+    }
+    message.hidden = !message.textContent;
+    zoom.hidden = mode !== 'individual' || !records.length;
+    results.className = `plotter-results plotter-results--${mode}`;
+    traces.clear();
+
+    if (!records.length) results.replaceChildren();
+    else if (mode === 'day') results.replaceChildren(...byDay(records));
+    else if (mode === 'individual') {
+      results.replaceChildren(...records.map(record => {
+        const { day } = scenarioOccurrence(record);
+        return makeCard([record], record.id, day ? formatScenarioDay(day) : '', record);
+      }));
+    } else {
+      const graph = drawChart(records, `Grafico cumulativo · ${scenarioCount(records.length)}`);
+      results.replaceChildren(graph);
+    }
+    showPreview(records.includes(selection) ? selection : null);
+  }
+
+  for (const button of modes) {
+    button.addEventListener('click', () => {
+      mode = button.dataset.mode;
+      for (const choice of modes) choice.setAttribute('aria-pressed', String(choice === button));
       render();
     });
-  });
+  }
 
+  parameter.addEventListener('change', render);
+  level.addEventListener('change', render);
+  zoomOut.addEventListener('click', () => setZoom(zoomIndex - 1));
+  zoomIn.addEventListener('click', () => setZoom(zoomIndex + 1));
+  zoomFit.addEventListener('click', fitZoom);
+  preview.querySelector('button').addEventListener('click', closePreview);
+  document.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && selection) closePreview();
+  });
+  setZoom(zoomIndex);
   render();
 });

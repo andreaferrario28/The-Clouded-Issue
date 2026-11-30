@@ -18,7 +18,7 @@
       <nav>
         <ul class="nav-links">
           <li><a href="index.html">Homepage</a></li>
-          <li><a href="cumulativa.html" class="active">Cumulativa</a></li>
+          <li><a href="cumulativa.html" class="active" aria-current="page">Cumulativa</a></li>
           <li><a href="mio-scenario.html">Mio scenario</a></li>
           <li><a href="repository.html">Repository</a></li>
         </ul>
@@ -28,89 +28,60 @@
 
   <main>
     <section class="plotter-stage" aria-label="Pen plotter">
-      <div class="meta-bar">
-        <span>Mappatura d'insieme // Pen Plotter</span>
-        <span id="scenarioCount">Scenari raccolti: 18</span>
+      <div class="plotter-toolbar">
+        <div class="meta-bar">
+          <span>Mappatura d’insieme // Pen Plotter</span>
+          <span id="scenarioCount" role="status"></span>
+        </div>
+        <div class="plotter-controls">
+          <div class="plotter-modes" role="group" aria-label="Visualizzazione">
+            <button type="button" class="btn btn-outline" data-mode="all" aria-pressed="true">Tutti</button>
+            <button type="button" class="btn btn-outline" data-mode="day" aria-pressed="false">Per giorno</button>
+            <button type="button" class="btn btn-outline" data-mode="individual" aria-pressed="false">Singoli</button>
+          </div>
+          <div class="plotter-zoom" id="plotterZoom" role="group" aria-label="Dimensione dei grafici" hidden>
+            <button type="button" id="plotterZoomOut" aria-label="Riduci i grafici" aria-controls="plotterResults">−</button>
+            <output id="plotterZoomValue">100%</output>
+            <button type="button" id="plotterZoomIn" aria-label="Ingrandisci i grafici" aria-controls="plotterResults">+</button>
+            <button type="button" id="plotterZoomFit" aria-label="Adatta i grafici allo schermo" aria-controls="plotterResults">Adatta</button>
+          </div>
+          <div class="plotter-filters">
+            <label for="plotterParameter">Ambito
+              <select id="plotterParameter">
+                <option value="">Tutti</option>
+                <option value="ambiente">Ambiente</option>
+                <option value="salute">Salute</option>
+                <option value="energia">Energia</option>
+                <option value="economia">Economia</option>
+              </select>
+            </label>
+            <label for="plotterLevel">Livello
+              <select id="plotterLevel">
+                <option value="">Tutti</option>
+                <option value="1">01 · Rassicurante</option>
+                <option value="2">02 · Moderato</option>
+                <option value="3">03 · Critico</option>
+                <option value="4">04 · Estremo</option>
+              </select>
+            </label>
+          </div>
+        </div>
       </div>
-      <svg id="plotterSvg" viewBox="32 32 736 736" role="img" aria-label="Mappa cumulativa degli scenari"></svg>
-      <div class="plotter-tooltip" id="plotterTooltip">
-        <strong>Seleziona o esplora</strong><br>
-        Passa su un nodo del pen plotter per ispezionare lo scenario.
-      </div>
+      <p id="plotterMessage" class="plotter-message" hidden></p>
+      <div class="plotter-results" id="plotterResults"></div>
+      <aside class="plotter-preview" id="plotterPreview" aria-labelledby="plotterPreviewCode" hidden>
+        <button class="plotter-preview-close" type="button" aria-label="Chiudi anteprima">×</button>
+        <div aria-live="polite">
+          <h2 id="plotterPreviewCode"></h2>
+          <dl id="plotterPreviewData"></dl>
+        </div>
+        <a class="btn btn-outline" id="plotterPreviewLink">Apri scenario</a>
+      </aside>
     </section>
-
-    <aside class="container plotter-controls">
-      <div class="control-group">
-        <span class="control-label">Modalità di visualizzazione</span>
-        <div class="filter-list">
-          <button class="filter-btn active" data-mode="all">
-            <span>Mappa cumulativa completa</span>
-            <span>●</span>
-          </button>
-        </div>
-      </div>
-
-      <div class="control-group">
-        <span class="control-label">Filtro per livello di urgenza</span>
-        <div class="filter-list">
-          <button class="filter-btn" data-urgency="1">
-            <span>1 — Rassicurante</span>
-            <span>Anello 1</span>
-          </button>
-          <button class="filter-btn" data-urgency="2">
-            <span>2 — Moderato</span>
-            <span>Anello 2</span>
-          </button>
-          <button class="filter-btn" data-urgency="3">
-            <span>3 — Critico</span>
-            <span>Anello 3</span>
-          </button>
-          <button class="filter-btn" data-urgency="4">
-            <span>4 — Estremo</span>
-            <span>Anello 4</span>
-          </button>
-        </div>
-      </div>
-
-      <div class="control-group">
-        <span class="control-label">Filtro per parametro</span>
-        <div class="filter-list">
-          <button class="filter-btn" data-param="salute">
-            <span>Salute e vivibilità</span>
-            <span class="dot" style="background: var(--c-salute);"></span>
-          </button>
-          <button class="filter-btn" data-param="economia">
-            <span>Economia</span>
-            <span class="dot" style="background: var(--c-economia);"></span>
-          </button>
-          <button class="filter-btn" data-param="energia">
-            <span>Energia e servizi</span>
-            <span class="dot" style="background: var(--c-energia);"></span>
-          </button>
-          <button class="filter-btn" data-param="ambiente">
-            <span>Ambiente</span>
-            <span class="dot" style="background: var(--c-ambiente-alt);"></span>
-          </button>
-        </div>
-      </div>
-
-      <div class="control-group">
-        <span class="control-label">Come leggere il tracciato</span>
-        <p style="font-size: 0.82rem; color: var(--muted);">
-          Ogni linea radiale rappresenta lo scenario generato da un visitatore. I 4 anelli concentrici indicano il livello di urgenza percepita, dal centro (rassicurante) verso l'esterno (estremo). Passa il mouse sui nodi per leggere il codice.
-        </p>
-      </div>
-    </aside>
   </main>
 
-  <footer class="site-footer">
-    <div class="footer-inner">
-      <span>THE CLOUDED ISSUE — DCX TERRITORIO (GRUPPO 3)</span>
-      <span>Mappa Cumulativa // Pen Plotter Digitale</span>
-    </div>
-  </footer>
-
   <script src="js/main.js"></script>
+  <script src="js/scenario-data.js"></script>
   <script src="js/cumulativa.js"></script>
 </body>
 </html>
