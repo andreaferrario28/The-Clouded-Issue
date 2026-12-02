@@ -192,9 +192,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const { name, levels } = EFFECTS_DB[category];
     const level = currentScenario[category];
-    const { title, bullets } = levels[level];
+    const reference = Math.round(level);
+    const { title, bullets } = levels[reference];
     detailName.textContent = name;
-    detailLevel.textContent = `Livello ${level}/4 · ${levelNames[level - 1]}`;
+    const referenceName = levelNames[reference - 1];
+    detailLevel.textContent = `Livello ${formatScenarioValue(level)}/4 · ${level === reference ? referenceName : `Riferimento ${referenceName.toLowerCase()}`}`;
     detailTitle.textContent = title;
     detailEffects.replaceChildren(...bullets.map(effect => {
       const item = document.createElement('li');
@@ -214,10 +216,10 @@ document.addEventListener('DOMContentLoaded', () => {
     creationDate.textContent = day ? formatScenarioDay(day) : 'Non disponibile';
     const { type, total } = classifyScenario(sc);
     scenarioType.textContent = type;
-    scenarioScore.textContent = `${total}/16`;
+    scenarioScore.textContent = `${formatScenarioValue(total)}/16`;
     for (const [key, cell] of parameterCells) {
-      cell.textContent = `${sc[key]}/4`;
-      cell.title = levelNames[sc[key] - 1];
+      cell.textContent = `${formatScenarioValue(sc[key])}/4`;
+      cell.title = levelNames[Math.round(sc[key]) - 1];
     }
     renderMapLayers(sc);
     showDetails(focusedCategory);

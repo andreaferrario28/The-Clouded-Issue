@@ -1,9 +1,17 @@
 document.addEventListener('DOMContentLoaded', () => {
-  const grid = document.getElementById('repoGrid');
-  const tabs = document.querySelectorAll('.folder-tab');
+  const stack = document.getElementById('repoStack');
+  if (!stack) return;
+  const stage = stack.closest('.repo-stage');
+  const filters = document.querySelectorAll('.repo-folders [data-folder]');
+  const folders = new Map([...filters].map(button => [button.dataset.folder, button.textContent]));
+  const message = document.getElementById('repoMessage');
+  const connector = stage.querySelector('.repo-connector');
+  const detail = document.getElementById('repoDetail');
+  const detailClose = document.getElementById('repoDetailClose');
+  const detailLink = document.getElementById('repoDetailLink');
+  const unavailable = document.getElementById('repoDetailUnavailable');
   const searchInput = document.getElementById('repoSearch');
   const repoCount = document.getElementById('repoCount');
-  if (!grid) return;
 
   const REPO_DATA = [
     // 01 Documenti Ufficiali
@@ -119,52 +127,152 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   ];
 
-  let activeFolder = 'documenti';
+  let activeFolder = 'all';
+  let selectedFile = null;
+  let movement = null;
+  const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
 
-  function render() {
-    const query = searchInput.value.trim().toLowerCase();
-    const filtered = REPO_DATA.filter(item => {
-      const matchFolder = query ? true : item.folder === activeFolder;
-      const matchQuery = !query ||
-        item.title.toLowerCase().includes(query) ||
-        item.desc.toLowerCase().includes(query) ||
-        item.source.toLowerCase().includes(query);
-      return matchFolder && matchQuery;
-    });
-
-    repoCount.textContent = `${filtered.length} elementi visualizzati`;
-
-    if (filtered.length === 0) {
-      grid.innerHTML = `<p style="color:var(--muted);">Nessun documento trovato per "${searchInput.value}".</p>`;
-      return;
-    }
-
-    grid.innerHTML = filtered.map(item => `
-      <article class="repo-card">
-        <div>
-          <span class="tag tag-accent">${item.type}</span>
-          <h3>${item.title}</h3>
-          <p>${item.desc}</p>
-        </div>
-        <div class="repo-card-footer">
-          <span>${item.source}</span>
-          <a href="${item.url}" class="repo-link" target="_blank" rel="noopener">Apri →</a>
-        </div>
-      </article>
-    `).join('');
+  function updateConnector() {
+    if (!selectedFile) return;
+    const frame = stage.getBoundingClientRect();
+    const tab = selectedFile.querySelector('.repo-sheet-tab').getBoundingClientRect();
+    const x = tab.right - frame.left - stage.clientLeft - 12;
+    const y = tab.top + tab.height / 2 - frame.top - stage.clientTop;
+    const dx = detail.offsetLeft - x;
+    const dy = detail.offsetTop + 17 - y;
+    connector.style.left = `${x}px`;
+    connector.style.top = `${y}px`;
+    connector.style.width = `${Math.hypot(dx, dy)}px`;
+    connector.style.rotate = `${Math.atan2(dy, dx)}rad`;
   }
 
-  tabs.forEach(tab => {
-    tab.addEventListener('click', () => {
-      tabs.forEach(t => t.classList.remove('active'));
-      tab.classList.add('active');
-      activeFolder = tab.dataset.folder;
+  function filePosition(file) {
+    const sheet = file.getBoundingClientRect();
+    const frame = stage.getBoundingClientRect();
+    const x = sheet.left - frame.left - stage.clientLeft - detail.offsetLeft;
+    const y = sheet.top - frame.top - stage.clientTop - detail.offsetTop;
+    return `translate(${x}px, ${y}px) scale(${sheet.width / detail.offsetWidth}, ${sheet.height / detail.offsetHeight})`;
+  }
+
+  function closeDetail(returnToFile = true) {
+    movement?.cancel();
+    movement = null;
+    const file = selectedFile;
+    selectedFile = null;
+    stage.classList.remove('has-detail');
+    stack.inert = false;
+    file?.setAttribute('aria-expanded', 'false');
+
+    if (returnToFile && file && !reduceMotion.matches) {
+      movement = detail.animate(
+        [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: filePosition(file) }],
+        { duration: 230, easing: 'ease-in', fill: 'forwards' }
+      );
+      movement.onfinish = () => {
+        detail.hidden = true;
+        movement.cancel();
+        movement = null;
+      };
+    } else detail.hidden = true;
+    if (returnToFile) file?.focus();
+  }
+
+  function openDetail(item, file) {
+    movement?.cancel();
+    selectedFile = file;
+    file.setAttribute('aria-expanded', 'true');
+    for (const [id, value] of Object.entries({
+      repoDetailFolder: folders.get(item.folder),
+      repoDetailType: item.type,
+      repoDetailTitle: item.title,
+      repoDetailDescription: item.desc,
+      repoDetailSource: item.source,
+    })) document.getElementById(id).textContent = value;
+
+    const hasLink = Boolean(item.url && item.url !== '#');
+    detailLink.hidden = !hasLink;
+    unavailable.hidden = hasLink;
+    if (hasLink) detailLink.href = item.url;
+    else detailLink.removeAttribute('href');
+    detail.hidden = false;
+    stage.classList.add('has-detail');
+    updateConnector();
+    if (!reduceMotion.matches) {
+      movement = detail.animate(
+        [{ opacity: 0.6, transform: filePosition(file) }, { opacity: 1, transform: 'none' }],
+        { duration: 440, easing: 'cubic-bezier(.2,.8,.2,1)' }
+      );
+    }
+    stack.inert = true;
+    detailClose.focus({ preventScroll: true });
+    if (detail.offsetTop + stage.getBoundingClientRect().top < document.querySelector('.site-header').offsetHeight) {
+      detail.scrollIntoView({ block: 'nearest', behavior: reduceMotion.matches ? 'instant' : 'smooth' });
+    }
+  }
+
+  function makeFile(item, index) {
+    const layer = document.createElement('li');
+    layer.style.setProperty('--file-index', index);
+    const file = document.createElement('button');
+    file.type = 'button';
+    file.className = 'repo-sheet';
+    file.setAttribute('aria-label', item.title);
+    file.setAttribute('aria-controls', detail.id);
+    file.setAttribute('aria-expanded', 'false');
+
+    const tab = document.createElement('span');
+    tab.className = 'repo-sheet-tab';
+    tab.textContent = item.title;
+    const body = document.createElement('span');
+    body.className = 'repo-sheet-body';
+    const type = document.createElement('span');
+    type.className = 'repo-kicker';
+    type.textContent = item.type;
+    const source = document.createElement('span');
+    source.className = 'repo-sheet-source';
+    source.textContent = item.source;
+    body.append(type, source);
+    file.append(tab, body);
+    file.addEventListener('click', () => openDetail(item, file));
+    layer.append(file);
+    return layer;
+  }
+
+  function render() {
+    closeDetail(false);
+    const query = searchInput.value.trim().toLocaleLowerCase('it');
+    const displayedFolder = query ? 'all' : activeFolder;
+    for (const filter of filters) filter.setAttribute('aria-pressed', String(filter.dataset.folder === displayedFolder));
+    const filtered = REPO_DATA.filter(item => {
+      if (!query) return activeFolder === 'all' || item.folder === activeFolder;
+      return [item.title, item.desc, item.source, item.type].some(value =>
+        value.toLocaleLowerCase('it').includes(query)
+      );
+    });
+    repoCount.textContent = filtered.length === 1 ? '1 file' : `${filtered.length} file`;
+    message.textContent = filtered.length
+      ? 'Seleziona un file per aprirne la scheda.'
+      : 'Nessun file trovato.';
+    stage.style.setProperty('--last-file', Math.max(0, filtered.length - 1));
+    stack.replaceChildren(...filtered.map(makeFile));
+  }
+
+  for (const filter of filters) {
+    filter.addEventListener('click', () => {
+      activeFolder = filter.dataset.folder;
       searchInput.value = '';
       render();
     });
-  });
+  }
 
   searchInput.addEventListener('input', render);
-
+  detailClose.addEventListener('click', () => closeDetail());
+  stage.addEventListener('click', event => {
+    if (selectedFile && !stack.contains(event.target) && !detail.contains(event.target)) closeDetail();
+  });
+  document.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && selectedFile) closeDetail();
+  });
+  new ResizeObserver(updateConnector).observe(stage);
   render();
 });

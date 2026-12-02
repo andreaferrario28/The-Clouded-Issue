@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/OrbitControls.js';
-import { CAT_KEYS, advance, effectUniforms, makeEffectTextures } from './effects.js';
+import { CAT_KEYS, advance, createEmissionsLayer, effectUniforms, makeEffectTextures } from './effects.js';
 import { buildGeometries, buildMap } from './modello3d.js';
-import { createTrafficMesh, loadTraffic } from './traffic.js';
+import { createComunitaMesh, loadPaths } from './comunita.js';
+import { createFloraMesh, createJobsMesh } from './entita.js';
 
 const PLANES = CAT_KEYS.map((category, component) => ({ category, component }));
 const SPACING = 0.155;
@@ -44,17 +45,16 @@ async function prepare(options, onProgress) {
 export async function createScenarioViewer({ viewport, canvas, labels, categoryNames, onProgress, onFocusChange }) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
   try {
-    const trafficData = await loadTraffic();
     const size = viewport.parentElement.clientWidth < 600 ? 512 : 1024;
-    const { effects, meshes } = await prepare({ size, traffic: trafficData }, onProgress);
-    return initialize({ renderer, viewport, canvas, labels, categoryNames, effects, meshes, trafficData, onFocusChange });
+    const [{ effects, meshes }, paths] = await Promise.all([prepare({ size }, onProgress), loadPaths()]);
+    return initialize({ renderer, viewport, canvas, labels, categoryNames, effects, meshes, paths, onFocusChange });
   } catch (error) {
     renderer.dispose();
     throw error;
   }
 }
 
-function initialize({ renderer, viewport, canvas, labels, categoryNames, effects, meshes, trafficData, onFocusChange }) {
+function initialize({ renderer, viewport, canvas, labels, categoryNames, effects, meshes, paths, onFocusChange }) {
   const scene = new THREE.Scene();
   const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.01, 4);
   const controls = new OrbitControls(camera, canvas);
@@ -67,12 +67,11 @@ function initialize({ renderer, viewport, canvas, labels, categoryNames, effects
 
   const geometries = buildGeometries(meshes);
   const textures = makeEffectTextures(effects, renderer);
-  const uniforms = effectUniforms(textures, effects.origin);
+  const uniforms = effectUniforms(textures, effects.origin, -1, effects.town);
   const stepTarget = new THREE.Vector4();
   const showTarget = new THREE.Vector4(1, 1, 1, 1);
   const combined = buildMap(geometries, uniforms);
-  const combinedTraffic = createTrafficMesh(trafficData, { scale: 0.5, lift: 0.003 });
-  combined.add(combinedTraffic);
+  const combinedOverlays = addOverlays(combined, uniforms);
   scene.add(combined);
   const sheets = [];
   const sheetOpacity = { value: 0.8 };
@@ -100,17 +99,38 @@ function initialize({ renderer, viewport, canvas, labels, categoryNames, effects
   const board = new THREE.Plane(new THREE.Vector3(0, 1, 0));
   let press = null;
 
+  function addOverlays(map, mapUniforms, category) {
+    const options = { scale: 0.5, lift: 0.0012 };
+    const animated = [];
+    if (!category || category === 'salute') {
+      map.add(createEmissionsLayer(mapUniforms, options.lift));
+    }
+    if (!category || category === 'economia') {
+      animated.push(
+        [1, createComunitaMesh(paths, effects.comunita, options)],
+        [1, createJobsMesh(effects.lavoro, options)]
+      );
+    }
+    if (!category || category === 'ambiente') {
+      animated.push([3, createFloraMesh(effects.flora, options)]);
+    }
+    for (const [, mesh] of animated) map.add(mesh);
+    return dt => {
+      const step = mapUniforms.uStep.value;
+      const shown = mapUniforms.uShow.value;
+      for (const [component, mesh] of animated) {
+        mesh.userData.update(dt, step.getComponent(component), shown.getComponent(component));
+      }
+    };
+  }
+
   function createSheets() {
     for (const plane of PLANES) {
       const show = new THREE.Vector4(0, 0, 0, 0);
-      const sheet = buildMap(geometries, {
-        ...uniforms,
-        uShow: { value: show },
-      }, sheetOpacity);
-      const traffic = plane.category === 'economia'
-        ? createTrafficMesh(trafficData, { scale: 0.5, lift: 0.003 })
-        : null;
-      if (traffic) sheet.add(traffic);
+      const sheetUniforms = { ...uniforms, uShow: { value: show } };
+      const sheet = buildMap(geometries, sheetUniforms, sheetOpacity);
+      const updateOverlays = addOverlays(sheet, sheetUniforms, plane.category);
+      sheet.renderOrder = PLANES.length - plane.component;
       sheet.visible = false;
       scene.add(sheet);
 
@@ -122,7 +142,7 @@ function initialize({ renderer, viewport, canvas, labels, categoryNames, effects
       labels.append(label);
 
       const level = ((PLANES.length - 1) / 2 - plane.component) * SPACING;
-      sheets.push({ ...plane, sheet, label, show, traffic, level });
+      sheets.push({ ...plane, sheet, label, show, updateOverlays, level });
     }
   }
 
@@ -292,18 +312,14 @@ function initialize({ renderer, viewport, canvas, labels, categoryNames, effects
       animationTime += dt;
     }
     uniforms.uTime.value = animationTime;
-    const trafficDt = reducedMotion.matches ? 0 : dt;
+    const overlayDt = reducedMotion.matches ? 0 : dt;
     combined.visible = spread <= 0.08;
-    if (combined.visible) {
-      combinedTraffic.userData.update(trafficDt, uniforms.uStep.value.y, uniforms.uShow.value.y);
-    }
+    if (combined.visible) combinedOverlays(overlayDt);
     sheetOpacity.value = 1 - spread * (1 - detail) * 0.2;
     for (const plane of sheets) {
       plane.sheet.visible = !combined.visible && (detail < 0.42 || plane === focusedPlane);
       plane.show.setComponent(plane.component, uniforms.uShow.value.getComponent(plane.component));
-      if (plane.sheet.visible && plane.traffic) {
-        plane.traffic.userData.update(trafficDt, uniforms.uStep.value.y, plane.show.y);
-      }
+      if (plane.sheet.visible) plane.updateOverlays(overlayDt);
     }
     renderer.render(scene, camera);
     sheets.forEach(positionLabel);

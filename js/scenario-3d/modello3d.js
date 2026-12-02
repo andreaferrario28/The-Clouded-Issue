@@ -64,9 +64,7 @@ export function buildMap(geometries, uniforms, sheetOpacity) {
           if (n.y < -0.5) n = -n;
           float light = 0.80 + 0.22 * max(dot(n, normalize(vec3(-0.35, 1.0, 0.45))), 0.0);
           light -= 0.14 * (1.0 - abs(n.y));
-          vec3 col = applyEffects(uColor, uv) * light;
-          col = over(col, emissions(uv), 1.0);
-          gl_FragColor = vec4(col, uOpacity);
+          gl_FragColor = vec4(applyEffects(uColor, uv) * light, uOpacity);
         }
       `,
       side: base ? THREE.FrontSide : THREE.DoubleSide,

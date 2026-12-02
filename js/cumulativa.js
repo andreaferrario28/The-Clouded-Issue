@@ -32,7 +32,6 @@ document.addEventListener('DOMContentLoaded', () => {
   const ns = 'http://www.w3.org/2000/svg';
   const center = 400;
   const radii = [92, 170, 248, 320];
-  const meanFormat = new Intl.NumberFormat('it-IT', { maximumFractionDigits: 2 });
   const inkTolerance = 0.01;
   const axes = [
     { key: 'ambiente', name: 'Ambiente', x: 0, y: -1, dx: 0, dy: -10, labelX: center, labelY: 37 },
@@ -45,10 +44,12 @@ document.addEventListener('DOMContentLoaded', () => {
   let selection = null;
   let chartId = 0;
   const inkOffsets = buildInkOffsets(SCENARIO_RECORDS);
+  const unchanged = position => position;
 
-  for (const { name, min, max } of SCENARIO_TYPES) {
-    scenarioTypeFilter.append(new Option(`${name} · ${min}–${max}`, name));
-  }
+  SCENARIO_TYPES.forEach(({ name, max }, index) => {
+    const range = index === 0 ? `4–${max}` : `>${SCENARIO_TYPES[index - 1].max}–${max}`;
+    scenarioTypeFilter.append(new Option(`${name} · ${range}`, name));
+  });
 
   function sizeOverview() {
     const viewport = results.querySelector('.plotter-overview');
@@ -183,6 +184,42 @@ document.addEventListener('DOMContentLoaded', () => {
     return { d: `M ${coordinates(apices[0])} ${segments.join(' ')} Z`, apices };
   }
 
+  function splinePath(distances, vary) {
+    const apices = axes.map((axis, index) => {
+      const varied = vary(point(axis, distances[index]));
+      return point(axis, (varied.x - center) * axis.x + (varied.y - center) * axis.y);
+    });
+    const apexRadii = apices.map(({ x, y }) => Math.hypot(x - center, y - center));
+    const knots = apexRadii.flatMap((radius, index) => [
+      radius,
+      0.63 * Math.hypot(radius, apexRadii[(index + 1) % apexRadii.length]),
+    ]);
+
+    // Spline periodica di Hermite in coordinate polari. Le tangenti monotone
+    // mantengono ogni tratto entro i raggi dei nodi che collega.
+    const slopes = knots.map((radius, index) => knots[(index + 1) % knots.length] - radius);
+    const tangents = slopes.map((after, index) => {
+      const before = slopes[(index + knots.length - 1) % knots.length];
+      return before * after > 0 ? 2 * before * after / (before + after) : 0;
+    });
+    const angleStep = 360 / knots.length;
+    const samplesPerSpan = 12;
+    const samples = [];
+    for (const [index, from] of knots.entries()) {
+      const next = (index + 1) % knots.length;
+      const to = knots[next];
+      for (let step = 0; step < samplesPerSpan; step++) {
+        const t = step / samplesPerSpan;
+        const u = 1 - t;
+        const radius = u * u * ((1 + 2 * t) * from + t * tangents[index])
+          + t * t * ((3 - 2 * t) * to - u * tangents[next]);
+        const angle = -90 + (index + t) * angleStep;
+        samples.push(coordinates(perimeterPoint(angle, radius)));
+      }
+    }
+    return { d: `M ${samples.join(' L ')} Z`, apices };
+  }
+
   function perimeterAngle(axisIndex, levelIndex) {
     return -90 + (4 * axisIndex + levelIndex + 0.5) * 22.5;
   }
@@ -214,7 +251,7 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   function scenarioLabel(scenario) {
-    return [scenario.id, ...axes.map(axis => `${axis.name} ${scenario[axis.key]}/4`)].join(' · ');
+    return [scenario.id, ...axes.map(axis => `${axis.name} ${formatScenarioValue(scenario[axis.key])}/4`)].join(' · ');
   }
 
   function showPreview(scenario) {
@@ -233,10 +270,10 @@ document.addEventListener('DOMContentLoaded', () => {
     const { type, total } = scenario;
     const rows = [
       ['Tipo di scenario', type],
-      ['Punteggio totale', `${total}/16`],
+      ['Punteggio totale', `${formatScenarioValue(total)}/16`],
       ['Data di inserimento', day ? formatScenarioDay(day) : 'Non disponibile'],
       ['Ora di inserimento', time || 'Non disponibile'],
-      ...axes.map(axis => [axis.name, `${scenario[axis.key]}/4`]),
+      ...axes.map(axis => [axis.name, `${formatScenarioValue(scenario[axis.key])}/4`]),
     ];
     previewCode.textContent = scenario.id;
     previewLink.href = scenarioLink(scenario);
@@ -259,7 +296,7 @@ document.addEventListener('DOMContentLoaded', () => {
     trace?.focus({ preventScroll: true });
   }
 
-  function drawRadialAxes(grid, labels, selectedAxis) {
+  function drawRadialAxes(grid, labels, selectedAxis, continuous) {
     for (const axis of axes) {
       const selected = axis === selectedAxis;
       const end = point(axis, radii.at(-1));
@@ -280,6 +317,19 @@ document.addEventListener('DOMContentLoaded', () => {
           y: location.y + axis.dy,
           'text-anchor': axis.x < 0 ? 'end' : axis.x > 0 ? 'start' : 'middle',
         }, `0${index + 1}`));
+        if (continuous && index < radii.length - 1) {
+          for (const fraction of [0.25, 0.5, 0.75]) {
+            const tick = point(axis, radius + (radii[index + 1] - radius) * fraction);
+            const halfWidth = fraction === 0.5 ? 7 : 4;
+            grid.append(svgElement('line', {
+              class: selected ? 'plotter-continuous-tick is-selected' : 'plotter-continuous-tick',
+              x1: tick.x - axis.y * halfWidth,
+              y1: tick.y + axis.x * halfWidth,
+              x2: tick.x + axis.y * halfWidth,
+              y2: tick.y - axis.x * halfWidth,
+            }));
+          }
+        }
       });
     }
   }
@@ -331,6 +381,8 @@ document.addEventListener('DOMContentLoaded', () => {
     const selectedAxis = axes.find(axis => axis.key === parameter.value);
     const groups = new Map();
     const perimeter = layout === 'perimeter';
+    const continuous = layout === 'continuous';
+    const axialPath = layout === 'spline' || continuous ? splinePath : scenarioPath;
     const guideRadii = perimeter ? [radii.at(-1)] : radii;
     const graph = svgElement('svg', {
       class: 'plotter-graph',
@@ -344,22 +396,18 @@ document.addEventListener('DOMContentLoaded', () => {
     const series = svgElement('g', { class: 'plotter-traces' });
     const defs = svgElement('defs');
     graph.append(defs, grid, series, labels);
+    const clips = new Map();
 
     for (const radius of guideRadii) {
-      const ring = svgElement('circle', { cx: center, cy: center, r: radius });
-      const clip = svgElement('clipPath', { id: `${clipPrefix}-${radius}` });
-      clip.append(ring.cloneNode());
-      defs.append(clip);
-      grid.append(ring);
+      grid.append(svgElement('circle', { cx: center, cy: center, r: radius }));
     }
     if (perimeter) drawPerimeterGuides(grid, labels, selectedAxis);
-    else drawRadialAxes(grid, labels, selectedAxis);
+    else drawRadialAxes(grid, labels, selectedAxis, continuous);
 
     if (mean) {
-      const unchanged = position => position;
       const { d, apices } = perimeter
         ? perimeterPath(mean, unchanged)
-        : scenarioPath(scenarioDistances(mean), unchanged);
+        : axialPath(scenarioDistances(mean), unchanged);
       series.append(svgElement('path', { class: 'plotter-line plotter-mean-line', d }));
       if (selectedAxis) {
         const { x, y } = apices[axes.indexOf(selectedAxis)];
@@ -375,13 +423,20 @@ document.addEventListener('DOMContentLoaded', () => {
       matching.push(scenario);
       const noise = inkNoise(scenario.id);
       const limit = perimeter ? radii.at(-1) : Math.max(...distances);
+      if (!clips.has(limit)) {
+        const id = `${clipPrefix}-${clips.size}`;
+        const clip = svgElement('clipPath', { id });
+        clip.append(svgElement('circle', { cx: center, cy: center, r: limit }));
+        defs.append(clip);
+        clips.set(limit, id);
+      }
       const vary = inkVariation(limit, inkOffsets.get(scenario.id), noise);
-      const { d, apices } = perimeter ? perimeterPath(scenario, vary) : scenarioPath(distances, vary);
+      const { d, apices } = perimeter ? perimeterPath(scenario, vary) : axialPath(distances, vary);
       const path = svgElement('path', {
         class: 'plotter-line',
         d,
         style: `--plotter-ink-width: ${(1.29 + 0.23 * noise()).toFixed(2)}`,
-        'clip-path': `url(#${clipPrefix}-${limit})`,
+        'clip-path': `url(#${clips.get(limit)})`,
       });
 
       const trace = svgElement('a', {
@@ -416,7 +471,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const heading = document.createElement(scenario ? 'a' : 'h2');
     if (scenario) {
       heading.href = scenarioLink(scenario);
-      heading.title = `${scenario.type} · ${scenario.total}/16`;
+      heading.title = `${scenario.type} · ${formatScenarioValue(scenario.total)}/16`;
     }
     heading.textContent = title;
     caption.append(heading);
@@ -481,7 +536,7 @@ document.addEventListener('DOMContentLoaded', () => {
   function meanScenario(records) {
     return Object.fromEntries(axes.map(({ key }) => {
       const total = records.reduce((sum, record) => sum + record[key], 0);
-      return [key, total / records.length];
+      return [key, Number((total / records.length).toFixed(12))];
     }));
   }
 
@@ -494,7 +549,7 @@ document.addEventListener('DOMContentLoaded', () => {
       const label = document.createElement('dt');
       const value = document.createElement('dd');
       label.textContent = name;
-      value.textContent = meanFormat.format(mean[key]);
+      value.textContent = formatScenarioValue(mean[key]);
       row.append(label, value);
       values.append(row);
     }

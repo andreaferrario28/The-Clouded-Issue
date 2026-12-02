@@ -20,40 +20,57 @@
           <li><a href="index.html">Homepage</a></li>
           <li><a href="cumulativa.html">Cumulativa</a></li>
           <li><a href="mio-scenario.html">Mio scenario</a></li>
-          <li><a href="repository.html" class="active">Repository</a></li>
+          <li><a href="repository.html" class="active" aria-current="page">Repository</a></li>
         </ul>
       </nav>
     </div>
   </header>
 
-  <main class="container">
-    <div class="meta-bar">
-      <span>Contro-Archivio Civico // Fonti e Documenti</span>
-      <span id="repoCount">12 elementi archiviati</span>
-    </div>
-
-    <div class="repo-toolbar">
-      <div>
-        <h1 style="font-size: 2rem; font-weight: 400; color: var(--accent);">Repository</h1>
-        <p style="font-size: 0.92rem; color: var(--muted);">
-          Documenti ufficiali, comitati locali, ricerche accademiche e fonti per orientarsi oltre l'opacità informativa.
-        </p>
+  <main class="repository">
+    <div class="repo-inner">
+      <div class="repo-toolbar">
+        <div>
+          <p class="repo-kicker">Contro-Archivio Civico</p>
+          <h1>Repository</h1>
+        </div>
+        <label class="repo-search" for="repoSearch">
+          Cerca nell’archivio
+          <input type="search" id="repoSearch" placeholder="Titolo, fonte o parola chiave">
+        </label>
       </div>
-      <input type="search" id="repoSearch" class="search-input" placeholder="Cerca per parola chiave (es. MASE, falda, Cesate)...">
+      <div class="repo-filters">
+        <div class="repo-folders" role="group" aria-label="Categorie dell’archivio">
+          <button type="button" data-folder="all" aria-pressed="true">Tutti</button>
+          <button type="button" data-folder="documenti" aria-pressed="false">Documenti ufficiali</button>
+          <button type="button" data-folder="comitati" aria-pressed="false">Comitati e proteste</button>
+          <button type="button" data-folder="ricerca" aria-pressed="false">Ricerca e report</button>
+          <button type="button" data-folder="media" aria-pressed="false">Media e inchieste</button>
+        </div>
+        <span id="repoCount" role="status"></span>
+      </div>
+      <section class="repo-stage" aria-label="File archiviati">
+        <ul class="repo-stack" id="repoStack"></ul>
+        <p class="repo-stage-message" id="repoMessage">Seleziona un file per aprirne la scheda.</p>
+        <span class="repo-connector" aria-hidden="true"></span>
+        <article class="repo-detail" id="repoDetail" aria-labelledby="repoDetailTitle" hidden>
+          <div class="repo-detail-bar">
+            <p id="repoDetailFolder"></p>
+            <button type="button" id="repoDetailClose">Richiudi</button>
+          </div>
+          <div class="repo-detail-content">
+            <p class="repo-kicker" id="repoDetailType"></p>
+            <h2 id="repoDetailTitle"></h2>
+            <p id="repoDetailDescription"></p>
+            <dl class="repo-detail-source">
+              <dt>Fonte</dt>
+              <dd id="repoDetailSource"></dd>
+            </dl>
+            <a class="repo-link" id="repoDetailLink" target="_blank" rel="noopener">Apri fonte ↗</a>
+            <p class="repo-link-status" id="repoDetailUnavailable">Link alla fonte assente</p>
+          </div>
+        </article>
+      </section>
     </div>
-
-    <!-- CARTELLE (TABS) -->
-    <div class="folder-tabs" role="tablist" id="folderTabs">
-      <button class="folder-tab active" data-folder="documenti" role="tab">📁 01_Documenti_Ufficiali</button>
-      <button class="folder-tab" data-folder="comitati" role="tab">📁 02_Comitati_e_Proteste</button>
-      <button class="folder-tab" data-folder="ricerca" role="tab">📁 03_Ricerca_e_Report</button>
-      <button class="folder-tab" data-folder="media" role="tab">📁 04_Media_e_Inchieste</button>
-    </div>
-
-    <!-- CONTENUTO CARTELLA -->
-    <section class="folder-window">
-      <div class="repo-grid" id="repoGrid"></div>
-    </section>
   </main>
 
   <script src="js/main.js"></script>
