@@ -41,10 +41,8 @@
             <button type="button" class="btn btn-outline" data-mode="mean" aria-pressed="false">Media</button>
           </div>
           <div class="plotter-layouts" role="group" aria-label="Disposizione dei valori">
-            <button type="button" class="btn btn-outline" data-layout="radial" aria-pressed="true" aria-controls="plotterResults">Assi</button>
+            <button type="button" class="btn btn-outline" data-layout="spline" aria-pressed="true" aria-controls="plotterResults">Spline</button>
             <button type="button" class="btn btn-outline" data-layout="perimeter" aria-pressed="false" aria-controls="plotterResults">Perimetro</button>
-            <button type="button" class="btn btn-outline" data-layout="spline" aria-pressed="false" aria-controls="plotterResults">Spline</button>
-            <button type="button" class="btn btn-outline" data-layout="continuous" aria-pressed="false" aria-controls="plotterResults">Spline continua</button>
           </div>
           <div class="plotter-zoom" id="plotterZoom" role="group" aria-label="Dimensione dei grafici" hidden>
             <button type="button" id="plotterZoomOut" aria-label="Riduci i grafici" aria-controls="plotterResults">−</button>
@@ -56,15 +54,6 @@
             <label for="plotterScenarioType">Tipo di scenario (somma)
               <select id="plotterScenarioType">
                 <option value="">Tutti</option>
-              </select>
-            </label>
-            <label for="plotterParameter">Ambito
-              <select id="plotterParameter">
-                <option value="">Tutti</option>
-                <option value="ambiente">Ambiente</option>
-                <option value="salute">Salute</option>
-                <option value="energia">Energia</option>
-                <option value="economia">Economia</option>
               </select>
             </label>
             <label for="plotterOrder" hidden>Ordina per

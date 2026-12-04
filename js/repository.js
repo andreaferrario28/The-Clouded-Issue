@@ -2,6 +2,8 @@ document.addEventListener('DOMContentLoaded', () => {
   const stack = document.getElementById('repoStack');
   if (!stack) return;
   const stage = stack.closest('.repo-stage');
+  const filterPanel = document.getElementById('repoFilters');
+  const filterToggle = document.getElementById('repoFilterToggle');
   const filters = document.querySelectorAll('.repo-folders [data-folder]');
   const folders = new Map([...filters].map(button => [button.dataset.folder, button.textContent]));
   const message = document.getElementById('repoMessage');
@@ -250,9 +252,7 @@ document.addEventListener('DOMContentLoaded', () => {
       );
     });
     repoCount.textContent = filtered.length === 1 ? '1 file' : `${filtered.length} file`;
-    message.textContent = filtered.length
-      ? 'Seleziona un file per aprirne la scheda.'
-      : 'Nessun file trovato.';
+    message.hidden = filtered.length > 0;
     stage.style.setProperty('--last-file', Math.max(0, filtered.length - 1));
     stack.replaceChildren(...filtered.map(makeFile));
   }
@@ -266,12 +266,27 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   searchInput.addEventListener('input', render);
+  filterToggle.addEventListener('click', () => {
+    filterPanel.showModal();
+    filterToggle.setAttribute('aria-expanded', 'true');
+  });
+  filterPanel.addEventListener('close', () => {
+    filterToggle.setAttribute('aria-expanded', String(filterPanel.open));
+    if (!filterPanel.open) filterToggle.focus({ preventScroll: true });
+  });
+  filterPanel.addEventListener('click', event => {
+    if (event.target !== filterPanel) return;
+    const { left, right, top, bottom } = filterPanel.getBoundingClientRect();
+    if (event.clientX < left || event.clientX > right || event.clientY < top || event.clientY > bottom) {
+      filterPanel.close();
+    }
+  });
   detailClose.addEventListener('click', () => closeDetail());
   stage.addEventListener('click', event => {
     if (selectedFile && !stack.contains(event.target) && !detail.contains(event.target)) closeDetail();
   });
   document.addEventListener('keydown', event => {
-    if (event.key === 'Escape' && selectedFile) closeDetail();
+    if (event.key === 'Escape' && !filterPanel.open && selectedFile) closeDetail();
   });
   new ResizeObserver(updateConnector).observe(stage);
   render();

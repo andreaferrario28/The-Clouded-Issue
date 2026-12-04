@@ -536,10 +536,6 @@ main {
   stroke-width: 2;
 }
 
-.plotter-continuous-tick {
-  stroke: var(--muted);
-}
-
 .plotter-labels {
   fill: var(--ink);
   stroke: var(--surface);
@@ -554,26 +550,12 @@ main {
   text-anchor: middle;
 }
 
-.plotter-grid .is-selected {
-  stroke: var(--accent);
-  stroke-opacity: 0.65;
-}
-
-.plotter-axis-name.is-selected {
-  fill: var(--accent);
-}
-
 .plotter-perimeter-node {
   fill: var(--surface);
   stroke: var(--accent);
   stroke-width: 1.6;
   stroke-opacity: 0.55;
   paint-order: normal;
-}
-
-.plotter-perimeter-node.is-selected {
-  stroke-width: 2.5;
-  stroke-opacity: 1;
 }
 
 .plotter-line {
@@ -587,11 +569,6 @@ main {
 .plotter-line.plotter-mean-line {
   stroke-width: 2.25;
   stroke-opacity: 1;
-}
-
-.plotter-node {
-  fill: var(--accent);
-  opacity: 0.65;
 }
 
 .plotter-hit {
@@ -613,10 +590,6 @@ main {
 
 .plotter-results.has-selection .plotter-series:not(.is-highlighted) .plotter-line {
   stroke-opacity: 0.12;
-}
-
-.plotter-results.has-selection .plotter-series:not(.is-highlighted) .plotter-node {
-  opacity: 0.12;
 }
 
 .plotter-series.is-highlighted .plotter-line {
@@ -698,17 +671,12 @@ main {
 
   .plotter-filters {
     display: grid;
-    grid-template-columns: 1.35fr 1fr;
-    align-items: end;
+    grid-template-columns: minmax(0, 1fr);
     width: 100%;
   }
 
   .plotter-filters label {
     min-width: 0;
-  }
-
-  .plotter-filters label[for="plotterOrder"] {
-    grid-column: 1 / -1;
   }
 
   .plotter-filters select {
@@ -958,26 +926,27 @@ main {
   --archive-paper: #e6e6e2;
   --archive-line: #959591;
   --archive-dark: #373737;
+  --repo-gutter: clamp(0.75rem, 3vw, 3rem);
+  display: flex;
+  flex-direction: column;
+  min-height: calc(100dvh - var(--header-h));
   background: var(--archive-paper);
 }
 
-.repo-inner {
-  width: min(100%, 94rem);
-  margin-inline: auto;
-  padding: clamp(1.25rem, 3vw, 2.5rem) clamp(0.75rem, 3vw, 2.75rem);
-}
-
-.repo-toolbar,
-.repo-filters {
+.repo-toolbar {
   display: flex;
   flex-wrap: wrap;
-  justify-content: space-between;
   align-items: end;
-  gap: 0.75rem 1.5rem;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: clamp(0.85rem, 2vw, 1.5rem) var(--repo-gutter);
 }
 
-.repo-toolbar {
-  margin-bottom: 1.25rem;
+.repo-toolbar-actions,
+.repo-filters-header {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
 }
 
 .repo-kicker,
@@ -989,7 +958,7 @@ main {
 }
 
 .repo-toolbar h1 {
-  font-size: clamp(2.1rem, 5vw, 4.1rem);
+  font-size: clamp(2rem, 4vw, 3.25rem);
   font-weight: 400;
   line-height: 1;
   letter-spacing: -0.035em;
@@ -998,7 +967,6 @@ main {
 .repo-search {
   display: grid;
   gap: 0.3rem;
-  width: min(100%, 20rem);
   font-size: 0.83rem;
 }
 
@@ -1008,20 +976,51 @@ main {
   background: #f5f5f1;
   color: var(--ink);
   padding: 0.6rem 0.75rem;
-  font-size: 0.9rem;
+  font-size: 1rem;
 }
 
 .repo-filters {
-  align-items: center;
-  margin-bottom: 0.65rem;
+  position: fixed;
+  inset: var(--header-h) 0 0 auto;
+  width: min(100%, 22rem);
+  height: calc(100dvh - var(--header-h));
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  border: 0;
+  border-inline-start: 1px solid var(--archive-line);
+  padding: 1.25rem;
+  background: var(--surface);
+  color: var(--ink);
+  overflow: auto;
+}
+
+.repo-filters[open] {
+  display: grid;
+  align-content: start;
+  gap: 1.25rem;
+}
+
+.repo-filters::backdrop {
+  background: rgb(22 22 22 / 24%);
+}
+
+.repo-filters-header {
+  justify-content: space-between;
+}
+
+.repo-filters-header h2 {
+  font-size: 1.35rem;
+  font-weight: 400;
 }
 
 .repo-folders {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
   gap: 0.3rem;
 }
 
+.repo-filter-toggle,
+.repo-filters-header button,
 .repo-folders button,
 .repo-detail-bar button {
   min-height: 2rem;
@@ -1033,6 +1032,12 @@ main {
   cursor: pointer;
 }
 
+.repo-folders button {
+  text-align: start;
+}
+
+.repo-filter-toggle:is(:hover, [aria-expanded="true"]),
+.repo-filters-header button:hover,
 .repo-folders button:is(:hover, [aria-pressed="true"]) {
   border-color: var(--archive-dark);
   background: var(--archive-dark);
@@ -1040,23 +1045,15 @@ main {
 }
 
 .repo-stage {
-  --stage-inset: clamp(1rem, 4vw, 4rem);
+  --stage-inset: var(--repo-gutter);
   --file-width: clamp(15rem, 25vw, 21rem);
   --file-step-x: clamp(0.75rem, 2.3vw, 2.15rem);
   --file-step-y: 1.9rem;
   --file-height: 10rem;
+  flex: 1;
   position: relative;
   isolation: isolate;
-  min-height: max(33rem, calc(100svh - var(--header-h) - 13rem));
-  border: 1px solid var(--archive-line);
   padding: var(--stage-inset);
-  background-color: #dbdcd8;
-  background-image:
-    radial-gradient(circle, #4b4d493b 0.75px, transparent 1px),
-    repeating-linear-gradient(45deg, transparent 0 24px, #34343124 24px 25px),
-    repeating-linear-gradient(0deg, transparent 0 30px, #34343127 30px 31px),
-    linear-gradient(155deg, #f8f8f591, transparent 75%);
-  background-size: 31px 31px, auto, auto, auto;
 }
 
 .repo-stack {
@@ -1095,8 +1092,8 @@ main {
   overflow: hidden;
   padding: 0.35rem 1.7rem 0.35rem 0.55rem;
   clip-path: polygon(0 0, calc(100% - 1.5rem) 0, 100% 100%, 0 100%);
-  background: #424443;
-  color: #fff;
+  background: var(--accent);
+  color: var(--ink);
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: 0.77rem;
@@ -1119,7 +1116,6 @@ main {
   height: calc(var(--file-height) - var(--file-step-y));
   border: 1px solid #494b4880;
   background:
-    repeating-linear-gradient(0deg, transparent 0 17px, #44474013 17px 18px),
     radial-gradient(ellipse at calc(20% + var(--file-index) * 5%) 75%, #53565180, transparent 68%),
     linear-gradient(140deg, #e0e1dcdf, #a4a7a3a8);
   padding: 0.65rem 0.8rem;
@@ -1131,7 +1127,8 @@ main {
 }
 
 .repo-sheet:is(:hover, :focus-visible, [aria-expanded="true"]) .repo-sheet-tab {
-  background: #151616;
+  background: var(--accent-hover);
+  color: #fff;
 }
 
 .repo-sheet:focus-visible {
@@ -1147,19 +1144,8 @@ main {
 }
 
 .repo-stage-message {
-  position: absolute;
-  top: var(--stage-inset);
-  right: var(--stage-inset);
-  max-width: 24rem;
   font-size: 0.84rem;
-  background: #f4f4f1;
-  border: 1px solid var(--archive-line);
-  padding: 0.4rem 0.65rem;
-  pointer-events: none;
-}
-
-.repo-stage.has-detail .repo-stage-message {
-  visibility: hidden;
+  color: var(--muted);
 }
 
 .repo-connector {
@@ -1178,6 +1164,8 @@ main {
   top: var(--stage-inset);
   right: var(--stage-inset);
   width: min(47%, 35rem);
+  max-height: calc(100% - var(--stage-inset) * 2);
+  overflow: auto;
   transform-origin: top left;
   scroll-margin-top: calc(var(--header-h) + 0.5rem);
   background: linear-gradient(150deg, #f1f1ee, #d6d7d2 100%);
@@ -1192,11 +1180,15 @@ main {
   gap: 1rem;
   min-height: 2.15rem;
   padding: 0.12rem 0.45rem 0.12rem 0.8rem;
-  background: var(--archive-dark);
-  color: #fff;
+  background: var(--accent);
+  color: var(--ink);
   font-size: 0.77rem;
   letter-spacing: 0.04em;
   text-transform: uppercase;
+}
+
+.repo-detail-bar button {
+  border-color: currentColor;
 }
 
 .repo-detail-bar button:hover {
@@ -1253,24 +1245,12 @@ main {
 
 @media (max-width: 880px) {
   .repo-stage {
-    --stage-inset: 0.75rem;
     --file-step-x: clamp(0.2rem, 1.4vw, 0.8rem);
     --file-width: min(28rem, calc(100% - var(--last-file, 0) * var(--file-step-x)));
-    min-height: 29rem;
   }
 
   .repo-detail {
     width: min(34rem, calc(100% - var(--stage-inset) * 2));
-  }
-
-  .repo-stage-message {
-    position: static;
-    width: fit-content;
-    margin-top: 0.75rem;
-  }
-
-  .repo-stack:empty + .repo-stage-message {
-    margin-top: 0;
   }
 }
 
