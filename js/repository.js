@@ -1,293 +1,548 @@
 document.addEventListener('DOMContentLoaded', () => {
-  const stack = document.getElementById('repoStack');
-  if (!stack) return;
-  const stage = stack.closest('.repo-stage');
-  const filterPanel = document.getElementById('repoFilters');
-  const filterToggle = document.getElementById('repoFilterToggle');
-  const filters = document.querySelectorAll('.repo-folders [data-folder]');
-  const folders = new Map([...filters].map(button => [button.dataset.folder, button.textContent]));
+  const cloud = document.getElementById('repoCloud');
+  if (!cloud) return;
+
+  const form = document.getElementById('repoFilters');
+  const search = document.getElementById('repoSearch');
+  const filterKind = document.getElementById('repoFilterKind');
+  const filterValue = document.getElementById('repoFilterValue');
+  const filterChoice = document.getElementById('repoFilterChoice');
+  const filterLabel = document.getElementById('repoFilterLabel');
+  const reset = document.getElementById('repoReset');
+  const count = document.getElementById('repoCount');
   const message = document.getElementById('repoMessage');
-  const connector = stage.querySelector('.repo-connector');
-  const detail = document.getElementById('repoDetail');
-  const detailClose = document.getElementById('repoDetailClose');
-  const detailLink = document.getElementById('repoDetailLink');
-  const unavailable = document.getElementById('repoDetailUnavailable');
-  const searchInput = document.getElementById('repoSearch');
-  const repoCount = document.getElementById('repoCount');
+  const viewport = document.getElementById('repoViewport');
+  const toolbar = form.closest('.repo-toolbar');
+  const extent = document.getElementById('repoExtent');
+  const world = document.getElementById('repoWorld');
+  const branch = document.getElementById('repoBranch');
+  const closeButton = document.getElementById('repoBranchClose');
+  const title = document.getElementById('repoBranchTitle');
+  const documents = document.getElementById('repoDocuments');
+  const mapControls = document.getElementById('repoMapControls');
+  const zoomOut = document.getElementById('repoZoomOut');
+  const zoomIn = document.getElementById('repoZoomIn');
+  const zoomValue = document.getElementById('repoZoomValue');
+  const fit = document.getElementById('repoFit');
+  const canvas = world.querySelector('.repo-connections');
+  const context = canvas.getContext('2d');
 
-  const REPO_DATA = [
-    // 01 Documenti Ufficiali
-    {
-      folder: 'documenti',
-      type: 'PORTALE VIA',
-      title: 'Portale S.I.L.V.I.A. — Regione Lombardia',
-      desc: 'Sistema informativo lombardo per la Valutazione di Impatto Ambientale. Contiene i PAUR e le delibere per Lacchiarella e l\'hinterland.',
-      source: 'Regione Lombardia',
-      url: 'https://www.silvia.servizirl.it'
-    },
-    {
-      folder: 'documenti',
-      type: 'DOCUMENTO PDF',
-      title: 'Studio Dispersione Inquinanti (CALPUFF)',
-      desc: 'Valutazione delle emissioni in atmosfera dei 160 gruppi elettrogeni di emergenza (>150 MWt) a servizio del Data Center di Lacchiarella.',
-      source: 'Istanza VIA / MASE',
-      url: '#'
-    },
-    {
-      folder: 'documenti',
-      type: 'DOCUMENTO PDF',
-      title: 'Relazione Idrogeologica — Comparto H2a',
-      desc: 'Analisi della falda superficiale, direzione del flusso sotterraneo NNO–SSE e posizionamento dei piezometri e serbatoi di gasolio.',
-      source: 'Studio Geologica (2026)',
-      url: '#'
-    },
-    {
-      folder: 'documenti',
-      type: 'PARERE TECNICO',
-      title: 'Rilievi Istituto Superiore di Sanità (ISS)',
-      desc: 'Osservazioni del Dipartimento Ambiente e Salute su aspetti sanitari, reti idriche, applicabilità Seveso III e qualità dell\'aria.',
-      source: 'ISS Roma',
-      url: '#'
-    },
-
-    // 02 Comitati e Proteste
-    {
-      folder: 'comitati',
-      type: 'COMITATO',
-      title: 'Rete Stop Data Center',
-      desc: 'Coordinamento di cittadini e comitati dell\'area metropolitana milanese che chiede moratoria e chiarezza sugli effetti cumulativi.',
-      source: 'Milano e Hinterland',
-      url: '#'
-    },
-    {
-      folder: 'comitati',
-      type: 'COMITATO',
-      title: 'Comitato Stop Data Center Cornaredo',
-      desc: 'Mobilitazioni locali, presidi pubblici e raccolta firme per la trasparenza sui progetti hyperscale nell\'ovest milanese.',
-      source: 'Cornaredo (MI)',
-      url: '#'
-    },
-    {
-      folder: 'comitati',
-      type: 'COMITATO',
-      title: 'Comitato per la tutela del territorio di Cesate',
-      desc: 'Campagna "Cesate non tace" a difesa delle aree verdi periurbane e della fascia adiacente alla Pineta di Cesate.',
-      source: 'Cesate (MI)',
-      url: '#'
-    },
-    {
-      folder: 'comitati',
-      type: 'OSSERVAZIONI',
-      title: 'Controdeduzioni cittadine su isole di calore',
-      desc: 'Osservazioni tecniche depositate da cittadini di Lacchiarella sulla dispersione termica ad aria e sull\'inversione termica padana.',
-      source: 'Archivio MASE',
-      url: '#'
-    },
-
-    // 03 Ricerca e Report
-    {
-      folder: 'ricerca',
-      type: 'RICERCA',
-      title: 'Data Scapes — CRAFT Politecnico di Milano',
-      desc: 'Indagine territoriale sull\'espansione dei data center nell\'hinterland milanese e sulle criticità di reperimento dei dati pubblici.',
-      source: 'Politecnico di Milano',
-      url: '#'
-    },
-    {
-      folder: 'ricerca',
-      type: 'REPORT',
-      title: 'Osservatorio Data Center — Politecnico di Milano',
-      desc: 'Analisi economica e previsioni di crescita della domanda energetica e degli investimenti infrastrutturali in Italia fino al 2030.',
-      source: 'School of Management',
-      url: '#'
-    },
-    {
-      folder: 'ricerca',
-      type: 'SAGGIO',
-      title: 'Atlas of AI — Kate Crawford',
-      desc: 'Mappatura critica della materialità del cloud: estrazione di suolo, acqua, energia e lavoro nascosti dietro l\'intelligenza artificiale.',
-      source: 'Yale University Press',
-      url: '#'
-    },
-
-    // 04 Media e Inchieste
-    {
-      folder: 'media',
-      type: 'PROGETTO WEB',
-      title: 'Anatomy of an AI System',
-      desc: 'Saggio visivo e mappa di data activism di Kate Crawford e Vladan Joler sul ciclo di vita materiale delle infrastrutture digitali.',
-      source: 'anatomyof.ai',
-      url: 'https://anatomyof.ai/'
-    },
-    {
-      folder: 'media',
-      type: 'NORMATIVA',
-      title: 'Legge Regionale Lombardia n. 11/2026',
-      desc: 'Disposizioni regionali in materia di consumo di suolo agricolo e compensazioni ecosistemiche per i nuovi poli data center.',
-      source: 'Regione Lombardia',
-      url: '#'
-    }
+  const keywords = [
+    { key: 'calore', cluster: 'health', label: 'Isole di calore', effect: 'Calore' },
+    { key: 'territorio', cluster: 'territory', label: 'Territorio' },
+    { key: 'trasparenza', cluster: 'territory', label: 'Trasparenza' },
+    { key: 'falda', cluster: 'environment', label: 'Falda', effect: 'Acqua e falde' },
+    { key: 'via', cluster: 'territory', label: 'Valutazione ambientale' },
+    { key: 'emissioni', cluster: 'health', label: 'Emissioni', effect: 'Emissioni' },
+    { key: 'datacenter', cluster: 'infrastructure', label: 'Data center' },
+    { key: 'lavoro', cluster: 'infrastructure', label: 'Posti di lavoro', effect: 'Lavoro ed economia' },
+    { key: 'areeverdi', cluster: 'environment', label: 'Aree verdi', effect: 'Flora e fauna' },
+    { key: 'suolo', cluster: 'environment', label: 'Suolo agricolo', effect: 'Uso del suolo' },
+    { key: 'salute', cluster: 'health', label: 'Salute', effect: 'Salute e vivibilità' },
+    { key: 'comitati', cluster: 'territory', label: 'Comitati locali' },
+    { key: 'compensazioni', cluster: 'environment', label: 'Compensazioni', effect: 'Uso del suolo' },
+    { key: 'acqua', cluster: 'environment', label: 'Risorse idriche', effect: 'Acqua e falde' },
+    { key: 'energia', cluster: 'infrastructure', label: 'Energia', effect: 'Energia e rete elettrica' },
+    { key: 'cloud', cluster: 'infrastructure', label: 'Infrastrutture digitali' },
+    { key: 'rumore', cluster: 'health', label: 'Rumore', effect: 'Rumore' },
+    { key: 'brownfield', cluster: 'environment', label: 'Riuso delle aree dismesse', effect: 'Uso del suolo' },
   ];
 
-  let activeFolder = 'all';
-  let selectedFile = null;
-  let movement = null;
-  const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
+  const normalize = value => value.toLocaleLowerCase('it').normalize('NFD').replace(/\p{Diacritic}/gu, '');
+  const categories = {
+    documento_apto_mase: 'Documenti di progetto e atti ambientali',
+    normativa: 'Normativa',
+    mappa_dati: 'Mappe, portali e dati',
+    youtube: 'Video',
+    giornale: 'Giornali e approfondimenti',
+    ricerca_report: 'Ricerche e report',
+    comitato_social: 'Comitati e mobilitazione',
+    libro_saggio: 'Libri e saggi',
+  };
+  const accessLabels = {
+    link_diretto: 'Link diretto',
+    portale_ricerca: 'Ricerca tramite portale',
+    solo_riferimento_locale: 'Solo riferimento locale',
+  };
+  const keywordsByLabel = new Map(keywords.map(word => [word.label, word]));
+  const archive = window.CLOUDED_SOURCES.map(record => ({
+    ...record,
+    index: normalize([
+      record.titolo, record.sintesi, record.fonte, record.divulgatore, record.formato,
+      record.territorio, categories[record.categoria], ...record.parametri, record.nota_accesso,
+    ].join(' ')),
+  }));
 
-  function updateConnector() {
-    if (!selectedFile) return;
-    const frame = stage.getBoundingClientRect();
-    const tab = selectedFile.querySelector('.repo-sheet-tab').getBoundingClientRect();
-    const x = tab.right - frame.left - stage.clientLeft - 12;
-    const y = tab.top + tab.height / 2 - frame.top - stage.clientTop;
-    const dx = detail.offsetLeft - x;
-    const dy = detail.offsetTop + 17 - y;
-    connector.style.left = `${x}px`;
-    connector.style.top = `${y}px`;
-    connector.style.width = `${Math.hypot(dx, dy)}px`;
-    connector.style.rotate = `${Math.atan2(dy, dx)}rad`;
+  const filters = {
+    effect: { label: 'Parametro ambientale', values: keywords.flatMap(word => word.effect ? [word.effect] : []) },
+    category: { label: 'Categoria', field: 'categoria' },
+    territory: { label: 'Territorio', field: 'territorio' },
+    content: { label: 'Tipo di contenuto', field: 'formato' },
+    publisher: { label: 'Autore, ente o testata', field: 'divulgatore' },
+  };
+  const optionLabel = (filter, value) => filter.field === 'categoria' ? categories[value] : value;
+  for (const filter of Object.values(filters)) {
+    const values = filter.values ?? archive.map(record => record[filter.field]);
+    filter.values = [...new Set(values)].sort((a, b) => optionLabel(filter, a).localeCompare(optionLabel(filter, b), 'it'));
   }
 
-  function filePosition(file) {
-    const sheet = file.getBoundingClientRect();
-    const frame = stage.getBoundingClientRect();
-    const x = sheet.left - frame.left - stage.clientLeft - detail.offsetLeft;
-    const y = sheet.top - frame.top - stage.clientTop - detail.offsetTop;
-    return `translate(${x}px, ${y}px) scale(${sheet.width / detail.offsetWidth}, ${sheet.height / detail.offsetHeight})`;
+  const featuredPublishers = new Map([
+    ['Regione Lombardia', 'territory'],
+    ['Rete Stop Data Center', 'territory'],
+    ['ARPA Lombardia', 'environment'],
+    ['Politecnico di Milano', 'infrastructure'],
+    ['Il Giorno', 'health'],
+    ['La Provincia Pavese', 'infrastructure'],
+  ]);
+
+  function facetWords(filter, value) {
+    return (value ? [value] : filter.values).map(key => {
+      const record = archive.find(item => item[filter.field] === key);
+      const cluster = (filter.field === 'divulgatore' && featuredPublishers.get(key))
+        || keywordsByLabel.get(record.parametri[0])?.cluster || 'territory';
+      return { key, label: optionLabel(filter, key), cluster };
+    });
   }
 
-  function closeDetail(returnToFile = true) {
-    movement?.cancel();
-    movement = null;
-    const file = selectedFile;
-    selectedFile = null;
-    stage.classList.remove('has-detail');
-    stack.inert = false;
-    file?.setAttribute('aria-expanded', 'false');
-
-    if (returnToFile && file && !reduceMotion.matches) {
-      movement = detail.animate(
-        [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: filePosition(file) }],
-        { duration: 230, easing: 'ease-in', fill: 'forwards' }
-      );
-      movement.onfinish = () => {
-        detail.hidden = true;
-        movement.cancel();
-        movement = null;
-      };
-    } else detail.hidden = true;
-    if (returnToFile) file?.focus();
+  function updateFilterOptions() {
+    const filter = filters[filterKind.value];
+    filterChoice.hidden = !filter;
+    filterLabel.textContent = filter?.label ?? '';
+    const options = filter ? filter.values.map(value => new Option(optionLabel(filter, value), value)) : [];
+    filterValue.replaceChildren(new Option('Tutti', ''), ...options);
   }
 
-  function openDetail(item, file) {
-    movement?.cancel();
-    selectedFile = file;
-    file.setAttribute('aria-expanded', 'true');
-    for (const [id, value] of Object.entries({
-      repoDetailFolder: folders.get(item.folder),
-      repoDetailType: item.type,
-      repoDetailTitle: item.title,
-      repoDetailDescription: item.desc,
-      repoDetailSource: item.source,
-    })) document.getElementById(id).textContent = value;
+  let cloudNodes = [];
+  let opener = null;
+  let activeSource = null;
+  let zoom = 1;
+  let drag = null;
 
-    const hasLink = Boolean(item.url && item.url !== '#');
-    detailLink.hidden = !hasLink;
-    unavailable.hidden = hasLink;
-    if (hasLink) detailLink.href = item.url;
-    else detailLink.removeAttribute('href');
-    detail.hidden = false;
-    stage.classList.add('has-detail');
-    updateConnector();
-    if (!reduceMotion.matches) {
-      movement = detail.animate(
-        [{ opacity: 0.6, transform: filePosition(file) }, { opacity: 1, transform: 'none' }],
-        { duration: 440, easing: 'cubic-bezier(.2,.8,.2,1)' }
-      );
-    }
-    stack.inert = true;
-    detailClose.focus({ preventScroll: true });
-    if (detail.offsetTop + stage.getBoundingClientRect().top < document.querySelector('.site-header').offsetHeight) {
-      detail.scrollIntoView({ block: 'nearest', behavior: reduceMotion.matches ? 'instant' : 'smooth' });
-    }
-  }
+  function makeSourceNode(record) {
+    const row = document.createElement('li');
+    const button = document.createElement('button');
+    const heading = document.createElement('h3');
+    const summary = document.createElement('div');
+    const type = document.createElement('p');
+    const description = document.createElement('p');
+    const source = document.createElement('p');
+    const access = document.createElement('p');
 
-  function makeFile(item, index) {
-    const layer = document.createElement('li');
-    layer.style.setProperty('--file-index', index);
-    const file = document.createElement('button');
-    file.type = 'button';
-    file.className = 'repo-sheet';
-    file.setAttribute('aria-label', item.title);
-    file.setAttribute('aria-controls', detail.id);
-    file.setAttribute('aria-expanded', 'false');
+    button.type = 'button';
+    button.className = 'repo-source-node';
+    button.textContent = record.titolo;
+    button.setAttribute('aria-expanded', 'false');
+    summary.id = `repo-source-${record.id}`;
+    summary.hidden = true;
+    summary.className = 'repo-source-summary';
+    button.setAttribute('aria-controls', summary.id);
+    heading.append(button);
 
-    const tab = document.createElement('span');
-    tab.className = 'repo-sheet-tab';
-    tab.textContent = item.title;
-    const body = document.createElement('span');
-    body.className = 'repo-sheet-body';
-    const type = document.createElement('span');
     type.className = 'repo-kicker';
-    type.textContent = item.type;
-    const source = document.createElement('span');
-    source.className = 'repo-sheet-source';
-    source.textContent = item.source;
-    body.append(type, source);
-    file.append(tab, body);
-    file.addEventListener('click', () => openDetail(item, file));
-    layer.append(file);
-    return layer;
+    type.textContent = [categories[record.categoria], record.formato, record.territorio].join(' · ');
+    description.textContent = record.sintesi;
+    source.className = 'repo-document-source';
+    source.textContent = !record.fonte || record.fonte === record.divulgatore
+      ? record.divulgatore
+      : `${record.divulgatore} · ${record.fonte}`;
+    access.className = 'repo-document-source';
+    access.textContent = record.nota_accesso
+      ? `${accessLabels[record.stato_accesso]} · ${record.nota_accesso}`
+      : accessLabels[record.stato_accesso];
+    summary.append(type, description, source, access);
+    const url = record.url ?? record.url_portale;
+    if (url) {
+      const link = document.createElement('a');
+      link.className = 'repo-link';
+      link.href = url;
+      link.target = '_blank';
+      link.rel = 'noopener';
+      link.textContent = record.stato_accesso === 'portale_ricerca' ? 'Apri portale ↗' : 'Apri fonte ↗';
+      summary.append(link);
+    }
+
+    button.addEventListener('click', () => {
+      const wasOpen = activeSource?.button === button;
+      closeSource();
+      if (!wasOpen) {
+        activeSource = { button, summary };
+        button.setAttribute('aria-expanded', 'true');
+        summary.hidden = false;
+      }
+      updateExtent();
+      drawConnections();
+      if (!wasOpen && summary.getBoundingClientRect().bottom > viewport.getBoundingClientRect().bottom) {
+        const area = viewport.getBoundingClientRect();
+        viewport.scrollTop += button.getBoundingClientRect().top - area.top - revealInset(area);
+      }
+    });
+    row.append(heading, summary);
+    return row;
+  }
+
+  function closeSource() {
+    if (!activeSource) return;
+    activeSource.button.setAttribute('aria-expanded', 'false');
+    activeSource.summary.hidden = true;
+    activeSource = null;
+  }
+
+  function revealInset(area) {
+    const panel = toolbar.getBoundingClientRect();
+    return panel.width > area.width - 80 ? Math.max(24, panel.bottom - area.top + 12) : 24;
+  }
+
+  function reveal(element) {
+    const area = viewport.getBoundingClientRect();
+    const item = element.getBoundingClientRect();
+    const margin = 24;
+    const topInset = revealInset(area);
+    if (item.left < area.left + margin || item.right > area.right - margin) {
+      viewport.scrollLeft += (item.left + item.right - area.left - area.right) / 2;
+    }
+    if (item.top < area.top + topInset || item.bottom > area.bottom - margin) {
+      viewport.scrollTop += item.top - area.top - topInset;
+    }
+  }
+
+  function openDocuments(word, records, button) {
+    if (opener === button) {
+      closeDocuments(true);
+      return;
+    }
+    opener?.setAttribute('aria-expanded', 'false');
+    closeSource();
+    opener = button;
+    opener.setAttribute('aria-expanded', 'true');
+    title.textContent = word.label;
+    documents.replaceChildren(...records.map(makeSourceNode));
+    branch.hidden = false;
+    updateExtent();
+    drawConnections();
+    title.focus({ preventScroll: true });
+    reveal(title);
+  }
+
+  function closeDocuments(restoreFocus = false) {
+    if (!opener) return;
+    const button = opener;
+    opener = null;
+    closeSource();
+    branch.hidden = true;
+    documents.replaceChildren();
+    button.setAttribute('aria-expanded', 'false');
+    updateExtent();
+    drawConnections();
+    if (restoreFocus) {
+      button.focus({ preventScroll: true });
+      reveal(button);
+    }
+  }
+
+  function updateExtent() {
+    world.style.width = `${viewport.clientWidth}px`;
+    const width = Math.ceil(world.offsetWidth * zoom);
+    const height = Math.ceil(world.offsetHeight * zoom);
+    extent.style.width = `${Math.max(viewport.clientWidth, width)}px`;
+    extent.style.height = `${Math.max(viewport.clientHeight, height)}px`;
+    world.style.left = `${Math.max(0, (viewport.clientWidth - width) / 2)}px`;
+    world.style.top = `${Math.max(0, (viewport.clientHeight - height) / 2)}px`;
+    world.style.transform = `scale(${zoom})`;
+    zoomValue.value = `${Math.round(zoom * 100)}%`;
+    zoomOut.disabled = zoom <= 0.1;
+    zoomIn.disabled = zoom >= 2.5;
+  }
+
+  function setZoom(value, anchor) {
+    const next = Math.max(0.1, Math.min(2.5, value));
+    if (next === zoom) return;
+    const point = anchor ?? { x: viewport.clientWidth / 2, y: viewport.clientHeight / 2 };
+    const x = (viewport.scrollLeft + point.x - world.offsetLeft) / zoom;
+    const y = (viewport.scrollTop + point.y - world.offsetTop) / zoom;
+    zoom = next;
+    updateExtent();
+    viewport.scrollTo(world.offsetLeft + x * zoom - point.x,
+      world.offsetTop + y * zoom - point.y);
+  }
+
+  function placeNodes() {
+    if (!cloudNodes.length) return;
+    const width = cloud.offsetWidth;
+    const height = cloud.offsetHeight;
+    const clusters = new Map();
+    for (const node of cloudNodes) {
+      if (!clusters.has(node.cluster)) clusters.set(node.cluster, []);
+      clusters.get(node.cluster).push(node);
+    }
+
+    const narrow = width < 600;
+    const centers = {
+      1: [[0.5, 0.5]],
+      2: [[0.27, 0.43], [0.72, 0.56]],
+      3: [[0.28, 0.31], [0.73, 0.33], [0.48, 0.73]],
+      4: [[0.28, 0.26], [0.74, 0.34], [0.58, 0.76], [0.19, 0.69]],
+    };
+    const occupied = [];
+    const rowGap = 6;
+    const groupsHeight = cloudNodes.reduce((total, node) => total + node.button.offsetHeight, 0)
+      + (cloudNodes.length - clusters.size) * rowGap;
+    const clusterGap = (height - groupsHeight) / (clusters.size + 1);
+    let mobileTop = clusterGap;
+    for (const [index, nodes] of [...clusters.values()].entries()) {
+      const sorted = [...nodes].sort((a, b) => b.records.length - a.records.length);
+      if (narrow) {
+        for (const [slot, node] of sorted.entries()) {
+          const w = node.button.offsetWidth;
+          const drift = slot === 0 ? 0 : (slot % 2 ? -1 : 1) * width * 0.18;
+          const left = Math.max(0, Math.min((width - w) / 2 + drift, width - w));
+          node.entry.style.left = `${left}px`;
+          node.entry.style.top = `${mobileTop}px`;
+          mobileTop += node.button.offsetHeight + rowGap;
+        }
+        mobileTop += clusterGap - rowGap;
+        continue;
+      }
+      const [x, y] = centers[clusters.size][index];
+      for (const [slot, node] of sorted.entries()) {
+        const w = node.button.offsetWidth;
+        const h = node.button.offsetHeight;
+        const baseAngle = (slot - 1) * 2.4 + index * 0.7;
+        const orbit = slot === 0 ? 0 : 1;
+        const centerX = x * width + orbit * Math.min(87, width * 0.21) * Math.cos(baseAngle);
+        const centerY = y * height + orbit * 54 * Math.sin(baseAngle);
+        let candidate;
+        for (let attempt = 0; attempt < 160; attempt++) {
+          const angle = attempt * 2.4;
+          const radius = 13 * Math.sqrt(attempt);
+          const left = Math.max(0, Math.min(centerX - w / 2 + radius * Math.cos(angle), width - w));
+          const top = Math.max(0, Math.min(centerY - h / 2 + radius * Math.sin(angle), height - h));
+          candidate = { left, top, right: left + w, bottom: top + h };
+          if (!occupied.some(rect =>
+            rect.left < candidate.right + 4 && rect.right > candidate.left - 4 &&
+            rect.top < candidate.bottom + 3 && rect.bottom > candidate.top - 3
+          )) break;
+        }
+        occupied.push(candidate);
+        node.entry.style.left = `${candidate.left}px`;
+        node.entry.style.top = `${candidate.top}px`;
+      }
+    }
+  }
+
+  function layoutCloud() {
+    world.style.setProperty('--repo-hud-space', `${toolbar.offsetTop + toolbar.offsetHeight + 12}px`);
+    updateExtent();
+    placeNodes();
+    drawConnections();
+  }
+
+  function drawConnections() {
+    if (!context) return;
+    const frame = world.getBoundingClientRect();
+    const scale = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = Math.round(world.offsetWidth * scale);
+    canvas.height = Math.round(world.offsetHeight * scale);
+    context.scale(scale, scale);
+
+    const coordinate = (x, y) => ({
+      x: (x - frame.left) / zoom,
+      y: (y - frame.top) / zoom,
+    });
+    const centerOf = element => {
+      const rect = element.getBoundingClientRect();
+      return coordinate(rect.left + rect.width / 2, rect.top + rect.height / 2);
+    };
+    const points = cloudNodes.map(({ dot, records, cluster }) => ({
+      ...centerOf(dot), records, cluster,
+    }));
+    const connections = new Map();
+    points.forEach((point, index) => {
+      const neighbors = points.flatMap((other, otherIndex) => {
+        if (index === otherIndex || !point.records.some(record => other.records.includes(record))) return [];
+        return [{ otherIndex, score: Math.hypot(point.x - other.x, point.y - other.y) }];
+      }).sort((a, b) => a.score - b.score);
+      for (const { otherIndex } of neighbors.slice(0, 2)) {
+        const pair = [Math.min(index, otherIndex), Math.max(index, otherIndex)];
+        connections.set(pair.join(':'), pair);
+      }
+    });
+    const active = cloudNodes.findIndex(node => node.button === opener);
+    for (const [first, second] of connections.values()) {
+      const a = points[first];
+      const b = points[second];
+      const selected = first === active || second === active;
+      context.strokeStyle = selected ? '#c93218' : 'rgba(71, 66, 62, 0.29)';
+      context.lineWidth = selected ? 1.3 : 0.8;
+      context.setLineDash(a.cluster === b.cluster ? [] : [2, 4]);
+      context.beginPath();
+      context.moveTo(a.x, a.y);
+      context.lineTo(b.x, b.y);
+      context.stroke();
+    }
+    context.setLineDash([]);
+    if (opener && active >= 0) {
+      const dot = points[active];
+      const header = title.getBoundingClientRect();
+      const junction = coordinate(header.left, header.top + header.height / 2);
+      const trunk = coordinate(header.left, documents.getBoundingClientRect().top - 11 * zoom);
+      context.strokeStyle = '#c93218';
+      context.lineWidth = 1.15;
+      context.beginPath();
+      context.moveTo(dot.x, dot.y);
+      context.lineTo(dot.x, junction.y);
+      context.lineTo(junction.x, junction.y);
+      context.lineTo(trunk.x, trunk.y);
+      for (const button of documents.querySelectorAll('.repo-source-node')) {
+        const rect = button.getBoundingClientRect();
+        const target = coordinate(rect.left, rect.top + rect.height / 2);
+        const rail = target.x - 12;
+        context.moveTo(trunk.x, trunk.y);
+        context.lineTo(rail, trunk.y);
+        context.lineTo(rail, target.y);
+        context.lineTo(target.x, target.y);
+      }
+      context.stroke();
+    }
   }
 
   function render() {
-    closeDetail(false);
-    const query = searchInput.value.trim().toLocaleLowerCase('it');
-    const displayedFolder = query ? 'all' : activeFolder;
-    for (const filter of filters) filter.setAttribute('aria-pressed', String(filter.dataset.folder === displayedFolder));
-    const filtered = REPO_DATA.filter(item => {
-      if (!query) return activeFolder === 'all' || item.folder === activeFolder;
-      return [item.title, item.desc, item.source, item.type].some(value =>
-        value.toLocaleLowerCase('it').includes(query)
-      );
-    });
-    repoCount.textContent = filtered.length === 1 ? '1 file' : `${filtered.length} file`;
-    message.hidden = filtered.length > 0;
-    stage.style.setProperty('--last-file', Math.max(0, filtered.length - 1));
-    stack.replaceChildren(...filtered.map(makeFile));
-  }
+    closeDocuments();
+    const kind = filterKind.value;
+    const value = filterValue.value;
+    const query = normalize(search.value).trim();
+    const tokens = query.split(/\s+/);
+    const matches = archive.filter(record => !query || tokens.every(token => record.index.includes(token)));
+    const groupsFor = (words, related) => words.map(word => ({
+      word, records: matches.filter(record => related(word, record)),
+    })).filter(group => group.records.length);
 
-  for (const filter of filters) {
-    filter.addEventListener('click', () => {
-      activeFolder = filter.dataset.folder;
-      searchInput.value = '';
-      render();
-    });
-  }
-
-  searchInput.addEventListener('input', render);
-  filterToggle.addEventListener('click', () => {
-    filterPanel.showModal();
-    filterToggle.setAttribute('aria-expanded', 'true');
-  });
-  filterPanel.addEventListener('close', () => {
-    filterToggle.setAttribute('aria-expanded', String(filterPanel.open));
-    if (!filterPanel.open) filterToggle.focus({ preventScroll: true });
-  });
-  filterPanel.addEventListener('click', event => {
-    if (event.target !== filterPanel) return;
-    const { left, right, top, bottom } = filterPanel.getBoundingClientRect();
-    if (event.clientX < left || event.clientX > right || event.clientY < top || event.clientY > bottom) {
-      filterPanel.close();
+    let groups;
+    const filter = filters[kind];
+    if (filter?.field) {
+      groups = groupsFor(facetWords(filter, value), (word, record) => record[filter.field] === word.key);
+    } else {
+      const topics = kind === 'effect'
+        ? keywords.filter(word => word.effect && (!value || word.effect === value))
+        : keywords;
+      groups = groupsFor(topics, (word, record) => record.parametri.includes(word.label));
+      if (!kind) {
+        const publishers = facetWords(filters.publisher);
+        const sources = query ? publishers : publishers.filter(word => featuredPublishers.has(word.key));
+        groups.push(...groupsFor(sources, (word, record) => record.divulgatore === word.key));
+      }
     }
+
+    if (query) {
+      const named = groups.filter(({ word }) => normalize(word.label).includes(query));
+      if (named.length) groups = named;
+    }
+    const documentCount = new Set(groups.flatMap(group => group.records)).size;
+    count.textContent = `${groups.length} ${groups.length === 1 ? 'parola' : 'parole'} · ${documentCount} ${documentCount === 1 ? 'documento' : 'documenti'}`;
+    reset.hidden = !query && !kind;
+    message.hidden = groups.length > 0;
+    viewport.hidden = mapControls.hidden = groups.length === 0;
+    cloud.style.setProperty('--node-count', groups.length);
+
+    cloudNodes = groups.map(({ word, records }) => {
+      const entry = document.createElement('li');
+      const button = document.createElement('button');
+      const dot = document.createElement('span');
+      const label = document.createElement('span');
+      button.type = 'button';
+      button.className = 'repo-word';
+      button.dataset.cluster = word.cluster;
+      button.dataset.weight = String(Math.min(4, records.length));
+      button.setAttribute('aria-expanded', 'false');
+      button.setAttribute('aria-controls', branch.id);
+      button.setAttribute('aria-label', `${word.label} · ${records.length} ${records.length === 1 ? 'documento' : 'documenti'}`);
+      dot.className = 'repo-word-dot';
+      dot.setAttribute('aria-hidden', 'true');
+      label.textContent = word.label;
+      button.append(dot, label);
+      button.addEventListener('click', () => openDocuments(word, records, button));
+      entry.append(button);
+      return { entry, button, dot, records, cluster: word.cluster };
+    });
+    cloud.replaceChildren(...cloudNodes.map(node => node.entry));
+    layoutCloud();
+    viewport.scrollTo(0, 0);
+  }
+
+  form.addEventListener('submit', event => event.preventDefault());
+  form.addEventListener('input', event => {
+    if (event.target === filterKind) updateFilterOptions();
+    render();
   });
-  detailClose.addEventListener('click', () => closeDetail());
-  stage.addEventListener('click', event => {
-    if (selectedFile && !stack.contains(event.target) && !detail.contains(event.target)) closeDetail();
+  form.addEventListener('reset', event => {
+    event.preventDefault();
+    search.value = filterKind.value = '';
+    updateFilterOptions();
+    search.focus();
+    render();
   });
+  closeButton.addEventListener('click', () => closeDocuments(true));
   document.addEventListener('keydown', event => {
-    if (event.key === 'Escape' && !filterPanel.open && selectedFile) closeDetail();
+    if (event.key !== 'Escape' || !opener) return;
+    if (activeSource) {
+      const button = activeSource.button;
+      closeSource();
+      updateExtent();
+      drawConnections();
+      button.focus({ preventScroll: true });
+      reveal(button);
+    } else closeDocuments(true);
   });
-  new ResizeObserver(updateConnector).observe(stage);
+
+  zoomOut.addEventListener('click', () => setZoom(zoom / 1.25));
+  zoomIn.addEventListener('click', () => setZoom(zoom * 1.25));
+  fit.addEventListener('click', () => {
+    setZoom(Math.min(1, viewport.clientHeight / world.offsetHeight));
+    viewport.scrollTo(0, 0);
+  });
+  viewport.addEventListener('wheel', event => {
+    if (event.ctrlKey || event.metaKey || event.shiftKey ||
+        Math.abs(event.deltaY) <= Math.abs(event.deltaX) ||
+        event.target.closest('.repo-source-summary')) return;
+    event.preventDefault();
+    const frame = viewport.getBoundingClientRect();
+    const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? viewport.clientHeight : 1;
+    const distance = Math.max(-180, Math.min(180, event.deltaY * unit));
+    setZoom(zoom * Math.exp(-distance * 0.0025), {
+      x: event.clientX - frame.left - viewport.clientLeft,
+      y: event.clientY - frame.top - viewport.clientTop,
+    });
+  }, { passive: false });
+  viewport.addEventListener('pointerdown', event => {
+    if (event.pointerType === 'touch' || event.button !== 0 ||
+        event.target.closest('#repoBranchClose, a, .repo-source-summary')) return;
+    drag = {
+      id: event.pointerId, x: event.clientX, y: event.clientY,
+      left: viewport.scrollLeft, top: viewport.scrollTop,
+    };
+  });
+  viewport.addEventListener('pointermove', event => {
+    if (drag?.id !== event.pointerId || !event.buttons) return;
+    const dx = event.clientX - drag.x;
+    const dy = event.clientY - drag.y;
+    if (!viewport.hasPointerCapture(event.pointerId)) {
+      if (Math.hypot(dx, dy) < 4) return;
+      viewport.setPointerCapture(event.pointerId);
+      viewport.classList.add('is-dragging');
+    }
+    viewport.scrollLeft = drag.left - dx;
+    viewport.scrollTop = drag.top - dy;
+  });
+  function stopDrag() {
+    drag = null;
+    viewport.classList.remove('is-dragging');
+  }
+  viewport.addEventListener('pointerup', stopDrag);
+  viewport.addEventListener('pointercancel', stopDrag);
+  viewport.addEventListener('lostpointercapture', stopDrag);
+  const resizeObserver = new ResizeObserver(layoutCloud);
+  resizeObserver.observe(viewport);
+  resizeObserver.observe(toolbar);
+  document.fonts.ready.then(layoutCloud);
+  updateFilterOptions();
   render();
 });

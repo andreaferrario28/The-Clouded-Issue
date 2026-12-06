@@ -32,55 +32,61 @@
         <p class="repo-kicker">Contro-Archivio Civico</p>
         <h1>Repository</h1>
       </div>
-      <div class="repo-toolbar-actions">
-        <span id="repoCount" role="status"></span>
-        <button type="button" class="repo-filter-toggle" id="repoFilterToggle" aria-controls="repoFilters" aria-expanded="false" aria-haspopup="dialog">Filtri</button>
+      <form class="repo-filters" id="repoFilters" role="search" aria-label="Cerca nella Repository">
+        <label class="repo-search" for="repoSearch">
+          Cerca nell’archivio
+          <input type="search" id="repoSearch" placeholder="Parola, titolo o fonte">
+        </label>
+        <div class="repo-filter-row">
+          <label>Filtra per
+            <select id="repoFilterKind">
+              <option value="">Nessun filtro</option>
+              <option value="category">Categoria</option>
+              <option value="territory">Territorio</option>
+              <option value="effect">Parametro ambientale</option>
+              <option value="content">Tipo di contenuto</option>
+              <option value="publisher">Autore, ente o testata</option>
+            </select>
+          </label>
+          <label id="repoFilterChoice" hidden>
+            <span id="repoFilterLabel"></span>
+            <select id="repoFilterValue"></select>
+          </label>
+          <button type="reset" id="repoReset" hidden>Azzera filtri</button>
+        </div>
+      </form>
+      <div class="repo-map-toolbar">
+        <p class="repo-count" id="repoCount" role="status"></p>
+        <div class="repo-map-controls" id="repoMapControls" role="group" aria-label="Navigazione della mappa">
+          <button type="button" id="repoZoomOut" aria-label="Riduci mappa" aria-controls="repoViewport">−</button>
+          <output id="repoZoomValue">100%</output>
+          <button type="button" id="repoZoomIn" aria-label="Ingrandisci mappa" aria-controls="repoViewport">+</button>
+          <button type="button" id="repoFit" aria-controls="repoViewport">Adatta</button>
+        </div>
       </div>
     </div>
-    <dialog class="repo-filters" id="repoFilters" aria-labelledby="repoFiltersTitle">
-      <header class="repo-filters-header">
-        <h2 id="repoFiltersTitle">Filtri</h2>
-        <form method="dialog">
-          <button type="submit">Chiudi</button>
-        </form>
-      </header>
-      <label class="repo-search" for="repoSearch">
-        Cerca nell’archivio
-        <input type="search" id="repoSearch" placeholder="Titolo, fonte o parola chiave">
-      </label>
-      <div class="repo-folders" role="group" aria-label="Categorie dell’archivio">
-        <button type="button" data-folder="all" aria-pressed="true">Tutti</button>
-        <button type="button" data-folder="documenti" aria-pressed="false">Documenti ufficiali</button>
-        <button type="button" data-folder="comitati" aria-pressed="false">Comitati e proteste</button>
-        <button type="button" data-folder="ricerca" aria-pressed="false">Ricerca e report</button>
-        <button type="button" data-folder="media" aria-pressed="false">Media e inchieste</button>
+    <section class="repo-stage" aria-label="Parole chiave dei documenti">
+      <div class="repo-viewport" id="repoViewport" tabindex="0" role="region" aria-label="Mappa delle fonti. Trascina o usa le frecce per spostarti. Usa la rotellina o i pulsanti per lo zoom.">
+        <div class="repo-extent" id="repoExtent">
+          <div class="repo-world" id="repoWorld">
+            <canvas class="repo-connections" aria-hidden="true"></canvas>
+            <ul class="repo-cloud" id="repoCloud"></ul>
+            <section class="repo-branch" id="repoBranch" aria-labelledby="repoBranchTitle" hidden>
+              <header class="repo-branch-header">
+                <h2 id="repoBranchTitle" tabindex="-1"></h2>
+                <button type="button" id="repoBranchClose">Chiudi ramo</button>
+              </header>
+              <ul class="repo-documents" id="repoDocuments"></ul>
+            </section>
+          </div>
+        </div>
       </div>
-    </dialog>
-    <section class="repo-stage" aria-label="File archiviati">
-      <ul class="repo-stack" id="repoStack"></ul>
-      <p class="repo-stage-message" id="repoMessage" hidden>Nessun file trovato.</p>
-      <span class="repo-connector" aria-hidden="true"></span>
-      <article class="repo-detail" id="repoDetail" aria-labelledby="repoDetailTitle" hidden>
-        <div class="repo-detail-bar">
-          <p id="repoDetailFolder"></p>
-          <button type="button" id="repoDetailClose">Richiudi</button>
-        </div>
-        <div class="repo-detail-content">
-          <p class="repo-kicker" id="repoDetailType"></p>
-          <h2 id="repoDetailTitle"></h2>
-          <p id="repoDetailDescription"></p>
-          <dl class="repo-detail-source">
-            <dt>Fonte</dt>
-            <dd id="repoDetailSource"></dd>
-          </dl>
-          <a class="repo-link" id="repoDetailLink" target="_blank" rel="noopener">Apri fonte ↗</a>
-          <p class="repo-link-status" id="repoDetailUnavailable">Link alla fonte assente</p>
-        </div>
-      </article>
+      <p class="repo-empty" id="repoMessage" hidden>Nessuna parola corrisponde alla ricerca.</p>
     </section>
   </main>
 
   <script src="js/main.js"></script>
+  <script src="js/sources-data.js"></script>
   <script src="js/repository.js"></script>
 </body>
 </html>
