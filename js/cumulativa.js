@@ -2,10 +2,18 @@ document.addEventListener('DOMContentLoaded', () => {
   const results = document.getElementById('plotterResults');
   const message = document.getElementById('plotterMessage');
   const countLabel = document.getElementById('scenarioCount');
-  const scenarioTypeFilter = document.getElementById('plotterScenarioType');
+  const toolbar = document.querySelector('.plotter-toolbar');
+  const stage = toolbar.closest('.plotter-stage');
+  const typeTrack = document.getElementById('plotterTypes');
+  const modeTrack = document.getElementById('plotterModes');
+  const codeTrack = document.getElementById('plotterCodes');
+  const codeWheel = codeTrack.closest('.plotter-code-wheel');
+  const showAll = document.getElementById('plotterShowAll');
+  const gallery = document.getElementById('plotterGallery');
+  const galleryTitle = document.getElementById('plotterGalleryTitle');
+  const galleryGrid = document.getElementById('plotterGalleryGrid');
+  const closeGalleryButton = document.getElementById('plotterCloseGallery');
   const order = document.getElementById('plotterOrder');
-  const modes = document.querySelectorAll('.plotter-modes [data-mode]');
-  const layouts = document.querySelectorAll('.plotter-layouts [data-layout]');
   const preview = document.getElementById('plotterPreview');
   const previewCode = document.getElementById('plotterPreviewCode');
   const previewData = document.getElementById('plotterPreviewData');
@@ -21,7 +29,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const zoomSteps = {
     all: overviewSteps,
     mean: overviewSteps,
-    individual: [0.1, 0.12, 0.15, 0.2, 0.25, 0.35, 0.5, 0.75, 1],
+    individual: overviewSteps,
   };
   const zoomIndices = Object.fromEntries(
     Object.entries(zoomSteps).map(([view, steps]) => [view, steps.indexOf(1)])
@@ -39,16 +47,167 @@ document.addEventListener('DOMContentLoaded', () => {
     { key: 'economia', name: 'Economia', x: -1, y: 0, dx: -10, dy: 6, labelX: 36, labelY: center, rotation: -90 },
   ];
   let mode = 'all';
-  let layout = 'spline';
+  let requestedType = '';
+  let currentCode = '';
+  let codeRecords = [];
+  let galleryScroll = 0;
   let selection = null;
   let chartId = 0;
   const inkOffsets = buildInkOffsets(SCENARIO_RECORDS);
   const unchanged = position => position;
 
-  SCENARIO_TYPES.forEach(({ name, max }, index) => {
-    const range = index === 0 ? `4–${max}` : `>${SCENARIO_TYPES[index - 1].max}–${max}`;
-    scenarioTypeFilter.append(new Option(`${name} · ${range}`, name));
+  function makeWheel(track, field, onSelect) {
+    const viewport = track.parentElement;
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    let buttons = [];
+    let activeIndex = -1;
+    let targetIndex = null;
+    let settleTimer;
+
+    function selectCentered() {
+      const height = buttons[0]?.getBoundingClientRect().height;
+      if (!height) return;
+      const index = Math.max(0, Math.min(buttons.length - 1, Math.round(viewport.scrollTop / height)));
+      const restoreFocus = viewport.contains(document.activeElement);
+      targetIndex = null;
+      if (index !== activeIndex) onSelect(buttons[index].dataset[field]);
+      if (restoreFocus) buttons[activeIndex]?.focus({ preventScroll: true });
+    }
+
+    function scrollToChoice(index) {
+      targetIndex = index;
+      const top = index * buttons[index].getBoundingClientRect().height;
+      if (Math.abs(viewport.scrollTop - top) < 1) {
+        selectCentered();
+        return;
+      }
+      viewport.scrollTo({ top, behavior: reducedMotion.matches ? 'instant' : 'smooth' });
+    }
+
+    if ('onscrollend' in viewport) {
+      viewport.addEventListener('scrollend', selectCentered);
+    } else {
+      viewport.addEventListener('scroll', () => {
+        clearTimeout(settleTimer);
+        settleTimer = setTimeout(selectCentered, 150);
+      });
+    }
+    track.addEventListener('keydown', event => {
+      const index = targetIndex ?? activeIndex;
+      const destinations = {
+        Home: 0,
+        End: buttons.length - 1,
+        ArrowUp: Math.max(0, index - 1),
+        ArrowDown: Math.min(buttons.length - 1, index + 1),
+      };
+      if (!Object.hasOwn(destinations, event.key)) return;
+      event.preventDefault();
+      scrollToChoice(destinations[event.key]);
+    });
+
+    return {
+      setChoices(choices) {
+        activeIndex = -1;
+        targetIndex = null;
+        buttons = choices.map(({ value, label, title }, index) => {
+          const button = document.createElement('button');
+          button.type = 'button';
+          button.className = 'plotter-choice';
+          button.dataset[field] = value;
+          button.setAttribute('aria-controls', results.id);
+          if (title) button.title = title;
+
+          const prefix = document.createElement('span');
+          prefix.className = 'plotter-choice-prefix';
+          prefix.textContent = '//';
+          prefix.setAttribute('aria-hidden', 'true');
+          const text = document.createElement('span');
+          text.textContent = label;
+          const filler = document.createElement('span');
+          filler.className = 'plotter-choice-filler';
+          filler.setAttribute('aria-hidden', 'true');
+          button.append(prefix, text, filler);
+          button.addEventListener('click', () => {
+            button.focus({ preventScroll: true });
+            scrollToChoice(index);
+          });
+          return button;
+        });
+        track.replaceChildren(...buttons);
+      },
+      setValue(value) {
+        const index = buttons.findIndex(button => button.dataset[field] === value);
+        if (index === activeIndex) return;
+        activeIndex = index;
+        targetIndex = null;
+        buttons.forEach((button, position) => {
+          button.setAttribute('aria-pressed', String(position === index));
+          button.tabIndex = position === index ? 0 : -1;
+        });
+        viewport.scrollTo({
+          top: index * buttons[index].getBoundingClientRect().height,
+          behavior: 'instant',
+        });
+      },
+    };
+  }
+
+  const types = makeWheel(typeTrack, 'type', value => {
+    requestedType = value;
+    render(true);
   });
+  const modes = makeWheel(modeTrack, 'mode', value => {
+    mode = value;
+    render();
+  });
+  const codes = makeWheel(codeTrack, 'code', value => {
+    currentCode = value;
+    render(true);
+  });
+  types.setChoices([
+    { value: '', label: 'Tipologia di scenario', title: 'Tutte le tipologie' },
+    ...SCENARIO_TYPES.map(({ name, max }, index) => {
+      const range = index === 0 ? `4–${max}` : `>${SCENARIO_TYPES[index - 1].max}–${max}`;
+      return { value: name, label: name, title: `Somma dei parametri ${range}` };
+    }),
+  ]);
+  modes.setChoices([
+    { value: 'all', label: 'Complessiva' },
+    { value: 'day', label: 'Giornaliera' },
+    { value: 'individual', label: 'Singola' },
+    { value: 'mean', label: 'Media' },
+  ]);
+
+  function updateWheels(records) {
+    types.setValue(requestedType);
+    modes.setValue(mode);
+    codeWheel.hidden = mode !== 'individual' || !records.length;
+    if (!codeWheel.hidden) {
+      const ordered = orderedScenarios(records);
+      if (ordered.length !== codeRecords.length || ordered.some((record, index) => record !== codeRecords[index])) {
+        codeRecords = ordered;
+        codes.setChoices(codeRecords.map(({ id }) => ({ value: id, label: id })));
+      }
+      if (!codeRecords.some(record => record.id === currentCode)) currentCode = codeRecords[0].id;
+      codes.setValue(currentCode);
+    }
+  }
+
+  function alignSlashes() {
+    fillSlashes(typeTrack);
+    fillSlashes(modeTrack);
+  }
+
+  function fillSlashes(track) {
+    const active = track.querySelector('[aria-pressed="true"]');
+    const filler = active.querySelector('.plotter-choice-filler');
+    const slashWidth = active.querySelector('.plotter-choice-prefix').getBoundingClientRect().width / 2;
+    if (!slashWidth) return;
+    const width = filler.getBoundingClientRect().width;
+    const count = Math.floor(width / slashWidth);
+    filler.textContent = '/'.repeat(count);
+    filler.style.letterSpacing = count ? `${(width - count * slashWidth) / count}px` : '';
+  }
 
   function sizeOverview() {
     const viewport = results.querySelector('.plotter-overview');
@@ -72,7 +231,6 @@ document.addEventListener('DOMContentLoaded', () => {
       ? (viewport.scrollTop + viewport.clientHeight / 2) / width : 0.5;
 
     results.style.setProperty('--plotter-zoom', scale);
-    results.toggleAttribute('data-compact', scale <= 0.15);
     zoomValue.value = `${Math.round(scale * 100)}%`;
     zoomOut.disabled = activeIndex === 0;
     zoomIn.disabled = activeIndex === steps.length - 1;
@@ -85,16 +243,8 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   function fitZoom() {
-    if (mode !== 'individual') {
-      sizeOverview();
-      if (zoomSteps[mode]) setZoom(zoomSteps[mode].indexOf(1), true);
-      return;
-    }
-    const availableHeight = window.innerHeight - results.getBoundingClientRect().top;
-    for (let index = zoomSteps.individual.length - 1; index >= 0; index--) {
-      setZoom(index);
-      if (results.getBoundingClientRect().height <= availableHeight) break;
-    }
+    sizeOverview();
+    if (zoomSteps[mode]) setZoom(zoomSteps[mode].indexOf(1), true);
   }
 
   function svgElement(tag, attributes = {}, content) {
@@ -196,36 +346,15 @@ document.addEventListener('DOMContentLoaded', () => {
         const radius = u * u * ((1 + 2 * t) * from + t * tangents[index])
           + t * t * ((3 - 2 * t) * to - u * tangents[next]);
         const angle = -90 + (index + t) * angleStep;
-        samples.push(coordinates(perimeterPoint(angle, radius)));
+        samples.push(coordinates(polarPoint(angle, radius)));
       }
     }
     return `M ${samples.join(' L ')} Z`;
   }
 
-  function perimeterAngle(axisIndex, levelIndex) {
-    return -90 + (4 * axisIndex + levelIndex + 0.5) * 22.5;
-  }
-
-  function perimeterPoint(angle, radius) {
+  function polarPoint(angle, radius) {
     const radians = angle * Math.PI / 180;
     return { x: center + radius * Math.cos(radians), y: center + radius * Math.sin(radians) };
-  }
-
-  function perimeterPath(scenario, vary) {
-    const radius = radii.at(-1);
-    const points = axes.map((axis, index) =>
-      perimeterPoint(perimeterAngle(index, scenario[axis.key] - 1), radius)
-    );
-    const apices = points.map(vary);
-    const segments = apices.map((from, index) => {
-      const to = apices[(index + 1) % apices.length];
-      const control = {
-        x: center + 0.38 * (from.x + to.x - 2 * center),
-        y: center + 0.38 * (from.y + to.y - 2 * center),
-      };
-      return `Q ${coordinates(control)} ${coordinates(to)}`;
-    });
-    return `M ${coordinates(apices[0])} ${segments.join(' ')} Z`;
   }
 
   function scenarioLink(scenario) {
@@ -302,57 +431,14 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   }
 
-  function drawPerimeterGuides(grid, labels) {
-    const radius = radii.at(-1);
-    for (const [axisIndex, axis] of axes.entries()) {
-      const inner = point(axis, radius - 7);
-      const outer = point(axis, radius + 7);
-      grid.append(svgElement('line', {
-        class: 'plotter-quadrant-tick',
-        x1: inner.x, y1: inner.y, x2: outer.x, y2: outer.y,
-      }));
-      const middle = perimeterAngle(axisIndex, 1.5);
-      const name = perimeterPoint(middle, radius + 52);
-      const rotation = (middle + 180) % 180 - 90;
-      labels.append(svgElement('text', {
-        class: 'plotter-axis-name',
-        x: name.x,
-        y: name.y,
-        transform: `rotate(${rotation} ${name.x} ${name.y})`,
-        'dominant-baseline': 'middle',
-      }, axis.name.toUpperCase()));
-
-      radii.forEach((_, index) => {
-        const angle = perimeterAngle(axisIndex, index);
-        const mark = perimeterPoint(angle, radius);
-        const number = perimeterPoint(angle, radius + 21);
-        labels.append(svgElement('rect', {
-          class: 'plotter-perimeter-node',
-          x: mark.x - 6,
-          y: mark.y - 6,
-          width: 12,
-          height: 12,
-          transform: `rotate(${angle} ${mark.x} ${mark.y})`,
-        }), svgElement('text', {
-          x: number.x,
-          y: number.y,
-          'text-anchor': 'middle',
-          'dominant-baseline': 'middle',
-        }, `0${index + 1}`));
-      });
-    }
-  }
-
-  function drawChart(records, label, mean) {
+  function drawChart(records, label, mean, interactive = true) {
     const clipPrefix = `plotter-limit-${++chartId}`;
     const groups = new Map();
-    const perimeter = layout === 'perimeter';
-    const guideRadii = perimeter ? [radii.at(-1)] : radii;
     const graph = svgElement('svg', {
       class: 'plotter-graph',
-      'data-layout': layout,
+      'data-layout': 'spline',
       viewBox: '0 0 800 800',
-      role: mean ? 'img' : 'group',
+      role: mean || !interactive ? 'img' : 'group',
       'aria-label': label,
     });
     const grid = svgElement('g', { class: 'plotter-grid', 'aria-hidden': 'true' });
@@ -362,16 +448,13 @@ document.addEventListener('DOMContentLoaded', () => {
     graph.append(defs, grid, series, labels);
     const clips = new Map();
 
-    for (const radius of guideRadii) {
+    for (const radius of radii) {
       grid.append(svgElement('circle', { cx: center, cy: center, r: radius }));
     }
-    if (perimeter) drawPerimeterGuides(grid, labels);
-    else drawRadialAxes(grid, labels);
+    drawRadialAxes(grid, labels);
 
     if (mean) {
-      const d = perimeter
-        ? perimeterPath(mean, unchanged)
-        : splinePath(scenarioDistances(mean), unchanged);
+      const d = splinePath(scenarioDistances(mean), unchanged);
       series.append(svgElement('path', { class: 'plotter-line plotter-mean-line', d }));
     }
 
@@ -382,7 +465,7 @@ document.addEventListener('DOMContentLoaded', () => {
       const matching = groups.get(signature);
       matching.push(scenario);
       const noise = inkNoise(scenario.id);
-      const limit = perimeter ? radii.at(-1) : Math.max(...distances);
+      const limit = Math.max(...distances);
       if (!clips.has(limit)) {
         const id = `${clipPrefix}-${clips.size}`;
         const clip = svgElement('clipPath', { id });
@@ -391,13 +474,18 @@ document.addEventListener('DOMContentLoaded', () => {
         clips.set(limit, id);
       }
       const vary = inkVariation(limit, inkOffsets.get(scenario.id), noise);
-      const d = perimeter ? perimeterPath(scenario, vary) : splinePath(distances, vary);
+      const d = splinePath(distances, vary);
       const path = svgElement('path', {
         class: 'plotter-line',
         d,
         style: `--plotter-ink-width: ${(1.29 + 0.23 * noise()).toFixed(2)}`,
         'clip-path': `url(#${clips.get(limit)})`,
       });
+
+      if (!interactive) {
+        series.append(path);
+        continue;
+      }
 
       const trace = svgElement('a', {
         class: 'plotter-series',
@@ -420,37 +508,16 @@ document.addEventListener('DOMContentLoaded', () => {
     return graph;
   }
 
-  function makeCard(records, title, subtitle, scenario, frequency) {
+  function makeCard(records, title, subtitle) {
     const figure = document.createElement('figure');
     figure.className = 'plotter-card';
     const caption = document.createElement('figcaption');
-    const heading = document.createElement(scenario ? 'a' : 'h2');
-    if (scenario) {
-      heading.href = scenarioLink(scenario);
-      heading.title = `${scenario.type} · ${formatScenarioValue(scenario.total)}/16`;
-    }
+    const heading = document.createElement('h2');
     heading.textContent = title;
-    caption.append(heading);
-    if (scenario) {
-      const occurrences = document.createElement('span');
-      occurrences.className = 'plotter-card-frequency';
-      occurrences.title = frequency === 1 ? '1 scenario con questi valori' : `${frequency} scenari con questi valori`;
-      occurrences.setAttribute('aria-label', occurrences.title);
-      occurrences.textContent = `×${frequency}`;
-      caption.append(occurrences);
-    }
-    if (subtitle) {
-      const small = document.createElement('span');
-      small.textContent = subtitle;
-      caption.append(small);
-    }
-    if (scenario) {
-      const score = document.createElement('span');
-      score.className = 'plotter-card-score';
-      score.textContent = heading.title;
-      caption.append(score);
-    }
-    figure.append(caption, drawChart(records, scenario ? scenarioLabel(scenario) : title));
+    const count = document.createElement('span');
+    count.textContent = subtitle;
+    caption.append(heading, count);
+    figure.append(caption, drawChart(records, title));
     return figure;
   }
 
@@ -473,7 +540,7 @@ document.addEventListener('DOMContentLoaded', () => {
     return count === 1 ? '1 scenario' : `${count} scenari`;
   }
 
-  function individualCards(records) {
+  function orderedScenarios(records) {
     const groups = new Map();
     for (const record of records) {
       const key = scenarioSignature(record);
@@ -483,10 +550,46 @@ document.addEventListener('DOMContentLoaded', () => {
     const direction = order.value === 'descending' ? -1 : 1;
     return [...groups.values()]
       .sort((first, second) => direction * (first.length - second.length))
-      .flatMap(group => group.map(record => {
-        const { day } = scenarioOccurrence(record);
-        return makeCard([record], record.id, day ? formatScenarioDay(day) : '', record, group.length);
+      .flat();
+  }
+
+  function openGallery() {
+    galleryScroll = window.scrollY;
+    showPreview(null);
+    if (!galleryGrid.children.length) {
+      const cards = [...SCENARIO_RECORDS].sort((a, b) => a.id.localeCompare(b.id, 'it', { numeric: true }));
+      galleryGrid.append(...cards.map(record => {
+        const item = document.createElement('li');
+        const button = document.createElement('button');
+        const tag = document.createElement('span');
+        button.type = 'button';
+        button.className = 'plotter-gallery-card';
+        button.setAttribute('aria-label', `Mostra ${record.id} in Singola`);
+        tag.className = 'plotter-gallery-tag';
+        tag.textContent = record.id;
+        button.append(drawChart([record], scenarioLabel(record), null, false), tag);
+        button.addEventListener('click', () => {
+          currentCode = record.id;
+          if (requestedType && record.type !== requestedType) requestedType = '';
+          closeGallery();
+          codeTrack.querySelector('[aria-pressed="true"]')?.focus({ preventScroll: true });
+        });
+        item.append(button);
+        return item;
       }));
+    }
+    stage.hidden = true;
+    gallery.hidden = false;
+    window.scrollTo({ top: 0, behavior: 'instant' });
+    galleryTitle.focus({ preventScroll: true });
+  }
+
+  function closeGallery() {
+    gallery.hidden = true;
+    stage.hidden = false;
+    render();
+    window.scrollTo({ top: galleryScroll, behavior: 'instant' });
+    showAll.focus({ preventScroll: true });
   }
 
   function meanScenario(records) {
@@ -512,13 +615,20 @@ document.addEventListener('DOMContentLoaded', () => {
     return values;
   }
 
-  function render() {
+  function render(keepPosition = false) {
+    const previousViewport = keepPosition ? results.querySelector('.plotter-overview') : null;
+    const scrollPosition = previousViewport && {
+      left: previousViewport.scrollLeft,
+      top: previousViewport.scrollTop,
+    };
     const total = SCENARIO_RECORDS.length;
-    const requestedType = scenarioTypeFilter.value;
     const records = requestedType
       ? SCENARIO_RECORDS.filter(scenario => scenario.type === requestedType)
       : SCENARIO_RECORDS;
 
+    updateWheels(records);
+    stage.dataset.mode = mode;
+    alignSlashes();
     countLabel.textContent = records.length === total
       ? scenarioCount(total)
       : `${records.length} di ${total} scenari`;
@@ -529,18 +639,21 @@ document.addEventListener('DOMContentLoaded', () => {
       message.textContent = 'Gli scenari senza data di raccolta sono riuniti in «Senza data».';
     }
     message.hidden = !message.textContent;
-    zoom.hidden = !zoomSteps[mode] || !records.length;
+    const canZoom = Boolean(zoomSteps[mode] && records.length);
+    zoom.hidden = !canZoom && mode !== 'individual';
+    for (const control of [zoomOut, zoomIn, zoomFit, zoomValue]) control.hidden = !canZoom;
+    showAll.hidden = mode !== 'individual';
     order.closest('label').hidden = mode !== 'individual';
-    results.className = `plotter-results plotter-results--${mode === 'mean' ? 'all' : mode}`;
+    results.className = `plotter-results plotter-results--${mode === 'day' ? 'day' : 'all'}`;
     traces.clear();
 
     if (!records.length) results.replaceChildren();
     else if (mode === 'day') results.replaceChildren(...byDay(records));
-    else if (mode === 'individual') results.replaceChildren(...individualCards(records));
     else {
       const mean = mode === 'mean' ? meanScenario(records) : null;
-      const title = mean ? 'Scenario medio' : 'Grafico cumulativo';
-      const graph = drawChart(mean ? [] : records, `${title} · ${scenarioCount(records.length)}`, mean);
+      const displayed = mode === 'individual' ? [codeRecords.find(record => record.id === currentCode)] : records;
+      const title = mean ? 'Scenario medio' : mode === 'individual' ? `Scenario ${currentCode}` : 'Grafico cumulativo';
+      const graph = drawChart(mean ? [] : displayed, title, mean);
       const viewport = document.createElement('div');
       viewport.className = 'plotter-overview';
       viewport.tabIndex = 0;
@@ -552,27 +665,13 @@ document.addEventListener('DOMContentLoaded', () => {
       sizeOverview();
     }
     setZoom(zoomIndices[mode], true);
+    if (scrollPosition) results.querySelector('.plotter-overview')?.scrollTo(scrollPosition);
     showPreview(traces.has(selection?.id) ? selection : null);
   }
 
-  for (const button of modes) {
-    button.addEventListener('click', () => {
-      mode = button.dataset.mode;
-      for (const choice of modes) choice.setAttribute('aria-pressed', String(choice === button));
-      render();
-    });
-  }
-
-  for (const button of layouts) {
-    button.addEventListener('click', () => {
-      layout = button.dataset.layout;
-      for (const choice of layouts) choice.setAttribute('aria-pressed', String(choice === button));
-      render();
-    });
-  }
-
-  scenarioTypeFilter.addEventListener('change', render);
-  order.addEventListener('change', render);
+  showAll.addEventListener('click', openGallery);
+  closeGalleryButton.addEventListener('click', closeGallery);
+  order.addEventListener('change', () => render(true));
   zoomOut.addEventListener('click', () => setZoom(zoomIndices[mode] - 1));
   zoomIn.addEventListener('click', () => setZoom(zoomIndices[mode] + 1));
   zoomFit.addEventListener('click', fitZoom);
@@ -588,9 +687,18 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   });
   document.addEventListener('keydown', event => {
-    if (event.key === 'Escape' && selection) closePreview();
+    if (event.key !== 'Escape') return;
+    if (!gallery.hidden) closeGallery();
+    else if (selection) closePreview();
   });
   window.addEventListener('resize', sizeOverview);
-  new ResizeObserver(sizeOverview).observe(document.querySelector('.plotter-toolbar'));
+  const toolbarObserver = new ResizeObserver(() => {
+    alignSlashes();
+    sizeOverview();
+  });
+  toolbarObserver.observe(toolbar);
+  toolbarObserver.observe(typeTrack);
+  toolbarObserver.observe(modeTrack);
+  document.fonts.ready.then(alignSlashes);
   render();
 });

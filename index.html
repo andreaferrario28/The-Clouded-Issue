@@ -9,16 +9,12 @@
 <body class="home-page">
   <header class="site-header">
     <div class="header-inner">
-      <a href="index.html" class="brand">
-        <span class="brand-title">The Clouded Issue</span>
-        <span class="brand-tag">Edizione 0 /// Lacchiarella</span>
-      </a>
-      <button class="menu-toggle" aria-label="Apri menu" aria-expanded="false">MENU</button>
-      <nav>
+      <button type="button" class="menu-toggle btn btn-outline" aria-controls="siteNavigation" aria-expanded="false">Menu</button>
+      <nav id="siteNavigation" aria-label="Navigazione principale">
         <ul class="nav-links">
-          <li><a href="index.html" class="active" aria-current="page">Homepage</a></li>
-          <li><a href="cumulativa.html">Cumulativa</a></li>
-          <li><a href="mio-scenario.html">Mio scenario</a></li>
+          <li><a href="index.html" aria-current="page">Homepage</a></li>
+          <li><a href="cumulativa.html">Vista cumulativa</a></li>
+          <li><a href="mio-scenario.html">Scenario</a></li>
           <li><a href="repository.html">Repository</a></li>
         </ul>
       </nav>
@@ -29,8 +25,8 @@
     <h1 class="home-title">
       <img src="Assets/logo.svg" width="3229" height="1915" alt="The Clouded Issue" draggable="false">
     </h1>
-    <div class="home-trail" aria-hidden="true"></div>
   </main>
+  <div class="home-trail" aria-hidden="true"></div>
 
   <script src="js/main.js"></script>
   <script src="js/home.js"></script>

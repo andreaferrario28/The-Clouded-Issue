@@ -11,15 +11,14 @@
   <header class="site-header">
     <div class="header-inner">
       <a href="index.html" class="brand">
-        <span class="brand-title">The Clouded Issue</span>
-        <span class="brand-tag">Edizione 0 /// Lacchiarella</span>
+        <img src="Assets/logo.svg" width="3229" height="1915" alt="The Clouded Issue">
       </a>
-      <button class="menu-toggle" aria-label="Apri menu" aria-expanded="false">MENU</button>
-      <nav>
+      <button type="button" class="menu-toggle btn btn-outline" aria-controls="siteNavigation" aria-expanded="false">Menu</button>
+      <nav id="siteNavigation" aria-label="Navigazione principale">
         <ul class="nav-links">
           <li><a href="index.html">Homepage</a></li>
-          <li><a href="cumulativa.html">Cumulativa</a></li>
-          <li><a href="mio-scenario.html" class="active" aria-current="page">Mio scenario</a></li>
+          <li><a href="cumulativa.html">Vista cumulativa</a></li>
+          <li><a href="mio-scenario.html" aria-current="page">Scenario</a></li>
           <li><a href="repository.html">Repository</a></li>
         </ul>
       </nav>
@@ -28,26 +27,26 @@
 
   <main class="scenario-page">
     <aside class="scenario-sidebar" aria-label="Dati e dettagli dello scenario">
-      <section class="scenario-card">
+      <section class="scenario-summary" aria-labelledby="activeCodeLabel">
+        <p class="record-label">Codice scenario</p>
+        <h1 class="record-title" id="activeCodeLabel">TCI-067</h1>
         <form id="codeForm" class="scenario-search" role="search" aria-label="Cerca scenario">
           <input id="scenarioCodeInput" type="search" list="scenarioCodes" placeholder="Codice scenario" aria-label="Codice scenario" required>
           <datalist id="scenarioCodes"></datalist>
           <button class="btn" type="submit">Cerca</button>
         </form>
 
-        <table class="scenario-data" aria-label="Dati dello scenario">
-          <tbody>
-            <tr><th scope="row">Codice scenario</th><td id="activeCodeLabel">TCI-067</td></tr>
-            <tr><th scope="row">Data di creazione</th><td id="scenarioCreationDate">Non disponibile</td></tr>
-            <tr><th scope="row">Tipo di scenario</th><td id="scenarioType"></td></tr>
-            <tr><th scope="row">Punteggio totale</th><td id="scenarioScore"></td></tr>
-          </tbody>
-          <tbody id="scenarioParameters"></tbody>
-        </table>
+        <dl class="record-facts" aria-label="Dati dello scenario">
+          <div><dt>Data di creazione</dt><dd id="scenarioCreationDate">Non disponibile</dd></div>
+          <div><dt>Tipo di scenario</dt><dd id="scenarioType"></dd></div>
+          <div><dt>Punteggio totale</dt><dd id="scenarioScore"></dd></div>
+        </dl>
+        <h2 class="scenario-section-title" id="scenarioParametersTitle">Parametri</h2>
+        <dl class="record-facts" id="scenarioParameters" aria-labelledby="scenarioParametersTitle"></dl>
         <button class="btn btn-outline scenario-view-toggle" id="toggleScenarioView" type="button" aria-expanded="false" aria-controls="scenarioPlaneLabels" hidden>Dividi ambiti</button>
       </section>
 
-      <section class="scenario-card scenario-details" id="scenarioDetails" aria-labelledby="scenarioDetailName" hidden>
+      <section class="scenario-details" id="scenarioDetails" aria-labelledby="scenarioDetailName" hidden>
         <h2 id="scenarioDetailName"></h2>
         <p id="scenarioDetailLevel" class="scenario-detail-level"></p>
         <p id="scenarioDetailTitle"></p>
@@ -75,7 +74,7 @@
         <defs>
           <!-- Pattern Salute: pallini rosso-arancio -->
           <pattern id="patSalute" width="14" height="14" patternUnits="userSpaceOnUse">
-            <circle cx="7" cy="7" r="4.5" fill="#EB4225" fill-opacity="0.72" />
+            <circle cx="7" cy="7" r="4.5" fill="var(--accent)" fill-opacity="0.72" />
           </pattern>
           <!-- Pattern Ambiente: griglia verde/marrone -->
           <pattern id="patAmbiente" width="10" height="10" patternUnits="userSpaceOnUse">
@@ -89,7 +88,7 @@
 
         <!-- BASE CARTOGRAFICA SCHEMATICA LACCHIARELLA -->
         <g id="layer-base">
-          <rect width="800" height="620" fill="#ECECE8" />
+          <rect width="800" height="620" fill="var(--bg)" />
           <!-- Strade principali (SP40, SP105) -->
           <path d="M 0 380 L 340 290 L 800 410" fill="none" stroke="#BDBDB8" stroke-width="2" />
           <path d="M 380 0 L 420 260 L 480 620" fill="none" stroke="#BDBDB8" stroke-width="2" />

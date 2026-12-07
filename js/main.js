@@ -3,10 +3,22 @@ document.addEventListener('DOMContentLoaded', () => {
   const navLinks = document.querySelector('.nav-links');
 
   if (toggle && navLinks) {
-    toggle.addEventListener('click', () => {
-      const isOpen = navLinks.classList.toggle('open');
-      toggle.setAttribute('aria-expanded', isOpen);
-      toggle.textContent = isOpen ? 'CHIUDI' : 'MENU';
+    function setMenu(open) {
+      navLinks.classList.toggle('open', open);
+      toggle.setAttribute('aria-expanded', String(open));
+      toggle.textContent = open ? 'Chiudi' : 'Menu';
+    }
+
+    toggle.addEventListener('click', () => setMenu(!navLinks.classList.contains('open')));
+    document.addEventListener('click', event => {
+      if (!toggle.contains(event.target) && !navLinks.contains(event.target)) setMenu(false);
+    });
+    toggle.closest('.site-header').addEventListener('keydown', event => {
+      if (event.key === 'Escape' && navLinks.classList.contains('open')) {
+        event.stopPropagation();
+        setMenu(false);
+        toggle.focus();
+      }
     });
   }
 });

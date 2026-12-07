@@ -11,15 +11,14 @@
   <header class="site-header">
     <div class="header-inner">
       <a href="index.html" class="brand">
-        <span class="brand-title">The Clouded Issue</span>
-        <span class="brand-tag">Edizione 0 /// Lacchiarella</span>
+        <img src="Assets/logo.svg" width="3229" height="1915" alt="The Clouded Issue">
       </a>
-      <button class="menu-toggle" aria-label="Apri menu" aria-expanded="false">MENU</button>
-      <nav>
+      <button type="button" class="menu-toggle btn btn-outline" aria-controls="siteNavigation" aria-expanded="false">Menu</button>
+      <nav id="siteNavigation" aria-label="Navigazione principale">
         <ul class="nav-links">
           <li><a href="index.html">Homepage</a></li>
-          <li><a href="cumulativa.html" class="active" aria-current="page">Cumulativa</a></li>
-          <li><a href="mio-scenario.html">Mio scenario</a></li>
+          <li><a href="cumulativa.html" aria-current="page">Vista cumulativa</a></li>
+          <li><a href="mio-scenario.html">Scenario</a></li>
           <li><a href="repository.html">Repository</a></li>
         </ul>
       </nav>
@@ -29,46 +28,45 @@
   <main>
     <section class="plotter-stage" aria-label="Pen plotter">
       <div class="plotter-toolbar">
-        <div class="meta-bar">
-          <span>Mappatura d’insieme // Pen Plotter</span>
-          <span id="scenarioCount" role="status"></span>
+        <div class="plotter-sentence">
+          <h1>Vista cumulativa</h1>
+          <div class="plotter-wheel">
+            <div class="plotter-wheel-viewport">
+              <div class="plotter-wheel-track" id="plotterTypes" role="group" aria-label="Tipologia di scenario"></div>
+            </div>
+          </div>
+          <div class="plotter-wheel">
+            <div class="plotter-wheel-viewport">
+              <div class="plotter-wheel-track" id="plotterModes" role="group" aria-label="Visualizzazione"></div>
+            </div>
+          </div>
+          <div class="plotter-wheel plotter-code-wheel" hidden>
+            <div class="plotter-wheel-viewport">
+              <div class="plotter-wheel-track" id="plotterCodes" role="group" aria-label="Codice dello scenario"></div>
+            </div>
+          </div>
         </div>
-        <div class="plotter-controls">
-          <div class="plotter-modes" role="group" aria-label="Visualizzazione">
-            <button type="button" class="btn btn-outline" data-mode="all" aria-pressed="true">Tutti</button>
-            <button type="button" class="btn btn-outline" data-mode="day" aria-pressed="false">Per giorno</button>
-            <button type="button" class="btn btn-outline" data-mode="individual" aria-pressed="false">Singoli</button>
-            <button type="button" class="btn btn-outline" data-mode="mean" aria-pressed="false">Media</button>
-          </div>
-          <div class="plotter-layouts" role="group" aria-label="Disposizione dei valori">
-            <button type="button" class="btn btn-outline" data-layout="spline" aria-pressed="true" aria-controls="plotterResults">Spline</button>
-            <button type="button" class="btn btn-outline" data-layout="perimeter" aria-pressed="false" aria-controls="plotterResults">Perimetro</button>
-          </div>
-          <div class="plotter-zoom" id="plotterZoom" role="group" aria-label="Dimensione dei grafici" hidden>
-            <button type="button" id="plotterZoomOut" aria-label="Riduci i grafici" aria-controls="plotterResults">−</button>
-            <output id="plotterZoomValue">100%</output>
-            <button type="button" id="plotterZoomIn" aria-label="Ingrandisci i grafici" aria-controls="plotterResults">+</button>
-            <button type="button" id="plotterZoomFit" aria-label="Adatta i grafici allo schermo" aria-controls="plotterResults">Adatta</button>
-          </div>
-          <div class="plotter-filters">
-            <label for="plotterScenarioType">Tipo di scenario (somma)
-              <select id="plotterScenarioType">
-                <option value="">Tutti</option>
-              </select>
-            </label>
-            <label for="plotterOrder" hidden>Ordina per
-              <select id="plotterOrder">
-                <option value="ascending">Frequenza crescente</option>
-                <option value="descending">Frequenza decrescente</option>
-              </select>
-            </label>
-          </div>
+        <div class="plotter-status">
+          <span id="scenarioCount" role="status"></span>
+          <label for="plotterOrder" hidden>Ordina per
+            <select id="plotterOrder">
+              <option value="ascending">Frequenza crescente</option>
+              <option value="descending">Frequenza decrescente</option>
+            </select>
+          </label>
         </div>
       </div>
       <p id="plotterMessage" class="plotter-message" hidden></p>
       <div class="plotter-results" id="plotterResults"></div>
+      <div class="plotter-zoom" id="plotterZoom" role="group" aria-label="Dimensione dei grafici" hidden>
+        <button class="btn btn-outline" type="button" id="plotterZoomOut" aria-label="Riduci i grafici" aria-controls="plotterResults">−</button>
+        <output id="plotterZoomValue">100%</output>
+        <button class="btn btn-outline" type="button" id="plotterZoomIn" aria-label="Ingrandisci i grafici" aria-controls="plotterResults">+</button>
+        <button class="btn btn-outline" type="button" id="plotterZoomFit" aria-label="Adatta i grafici allo schermo" aria-controls="plotterResults">Adatta</button>
+        <button class="btn btn-outline" type="button" id="plotterShowAll" aria-controls="plotterGallery" hidden>Vedi tutti</button>
+      </div>
       <aside class="plotter-preview" id="plotterPreview" aria-labelledby="plotterPreviewCode" hidden>
-        <button class="plotter-preview-close" type="button" aria-label="Chiudi anteprima">×</button>
+        <button class="plotter-preview-close btn btn-outline" type="button" aria-label="Chiudi anteprima">×</button>
         <div aria-live="polite">
           <h2 id="plotterPreviewCode"></h2>
           <dl id="plotterPreviewData"></dl>
@@ -79,6 +77,13 @@
         </label>
         <a class="btn btn-outline" id="plotterPreviewLink">Apri scenario</a>
       </aside>
+    </section>
+    <section class="plotter-gallery" id="plotterGallery" aria-labelledby="plotterGalleryTitle" hidden>
+      <header class="plotter-gallery-header">
+        <h1 id="plotterGalleryTitle" tabindex="-1">Tutti gli scenari</h1>
+        <button class="btn btn-outline" type="button" id="plotterCloseGallery">Torna a Singola</button>
+      </header>
+      <ul class="plotter-gallery-grid" id="plotterGalleryGrid"></ul>
     </section>
   </main>
 

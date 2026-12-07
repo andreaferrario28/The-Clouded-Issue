@@ -11,16 +11,15 @@
   <header class="site-header">
     <div class="header-inner">
       <a href="index.html" class="brand">
-        <span class="brand-title">The Clouded Issue</span>
-        <span class="brand-tag">Edizione 0 /// Lacchiarella</span>
+        <img src="Assets/logo.svg" width="3229" height="1915" alt="The Clouded Issue">
       </a>
-      <button class="menu-toggle" aria-label="Apri menu" aria-expanded="false">MENU</button>
-      <nav>
+      <button type="button" class="menu-toggle btn btn-outline" aria-controls="siteNavigation" aria-expanded="false">Menu</button>
+      <nav id="siteNavigation" aria-label="Navigazione principale">
         <ul class="nav-links">
           <li><a href="index.html">Homepage</a></li>
-          <li><a href="cumulativa.html">Cumulativa</a></li>
-          <li><a href="mio-scenario.html">Mio scenario</a></li>
-          <li><a href="repository.html" class="active" aria-current="page">Repository</a></li>
+          <li><a href="cumulativa.html">Vista cumulativa</a></li>
+          <li><a href="mio-scenario.html">Scenario</a></li>
+          <li><a href="repository.html" aria-current="page">Repository</a></li>
         </ul>
       </nav>
     </div>
@@ -29,8 +28,8 @@
   <main class="repository">
     <div class="repo-toolbar">
       <div>
-        <p class="repo-kicker">Contro-Archivio Civico</p>
-        <h1>Repository</h1>
+        <p class="record-label">Contro-Archivio Civico</p>
+        <h1 class="record-title">Repository</h1>
       </div>
       <form class="repo-filters" id="repoFilters" role="search" aria-label="Cerca nella Repository">
         <label class="repo-search" for="repoSearch">
@@ -52,21 +51,31 @@
             <span id="repoFilterLabel"></span>
             <select id="repoFilterValue"></select>
           </label>
-          <button type="reset" id="repoReset" hidden>Azzera filtri</button>
+          <button class="btn btn-outline" type="reset" id="repoReset" hidden>Azzera filtri</button>
         </div>
       </form>
+      <fieldset class="repo-legend" id="repoLegend">
+        <legend>Legenda</legend>
+        <div class="repo-legend-items">
+          <button type="button" data-kind="source" aria-pressed="true"><span class="repo-word-dot" aria-hidden="true"></span>Documenti e articoli</button>
+          <button type="button" data-kind="effect" aria-pressed="true"><span class="repo-word-dot" aria-hidden="true"></span>Effetti</button>
+          <button type="button" data-kind="publisher" aria-pressed="true"><span class="repo-word-dot" aria-hidden="true"></span>Autori, enti e testate</button>
+          <button type="button" data-kind="topic" aria-pressed="true"><span class="repo-word-dot" aria-hidden="true"></span>Temi</button>
+        </div>
+      </fieldset>
       <div class="repo-map-toolbar">
         <p class="repo-count" id="repoCount" role="status"></p>
         <div class="repo-map-controls" id="repoMapControls" role="group" aria-label="Navigazione della mappa">
-          <button type="button" id="repoZoomOut" aria-label="Riduci mappa" aria-controls="repoViewport">−</button>
+          <button class="btn btn-outline" type="button" id="repoZoomOut" aria-label="Riduci mappa" aria-controls="repoViewport">−</button>
           <output id="repoZoomValue">100%</output>
-          <button type="button" id="repoZoomIn" aria-label="Ingrandisci mappa" aria-controls="repoViewport">+</button>
-          <button type="button" id="repoFit" aria-controls="repoViewport">Adatta</button>
+          <button class="btn btn-outline" type="button" id="repoZoomIn" aria-label="Ingrandisci mappa" aria-controls="repoViewport">+</button>
+          <button class="btn btn-outline" type="button" id="repoFit" aria-controls="repoViewport">Adatta</button>
         </div>
       </div>
+      <p class="repo-map-help" id="repoMapHelp">Trascina i nodi per spostarli. Da tastiera, usa Maiusc e le frecce.</p>
     </div>
-    <section class="repo-stage" aria-label="Parole chiave dei documenti">
-      <div class="repo-viewport" id="repoViewport" tabindex="0" role="region" aria-label="Mappa delle fonti. Trascina o usa le frecce per spostarti. Usa la rotellina o i pulsanti per lo zoom.">
+    <section class="repo-stage" aria-label="Rete di documenti, temi, effetti e autori">
+      <div class="repo-viewport" id="repoViewport" tabindex="0" role="region" aria-label="Mappa delle fonti" aria-describedby="repoMapHelp">
         <div class="repo-extent" id="repoExtent">
           <div class="repo-world" id="repoWorld">
             <canvas class="repo-connections" aria-hidden="true"></canvas>
@@ -74,14 +83,14 @@
             <section class="repo-branch" id="repoBranch" aria-labelledby="repoBranchTitle" hidden>
               <header class="repo-branch-header">
                 <h2 id="repoBranchTitle" tabindex="-1"></h2>
-                <button type="button" id="repoBranchClose">Chiudi ramo</button>
+                <button class="btn btn-outline" type="button" id="repoBranchClose">Chiudi ramo</button>
               </header>
               <ul class="repo-documents" id="repoDocuments"></ul>
             </section>
           </div>
         </div>
       </div>
-      <p class="repo-empty" id="repoMessage" hidden>Nessuna parola corrisponde alla ricerca.</p>
+      <p class="repo-empty" id="repoMessage" hidden>Nessun documento corrisponde alla ricerca.</p>
     </section>
   </main>
 

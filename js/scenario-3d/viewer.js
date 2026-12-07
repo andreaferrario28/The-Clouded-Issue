@@ -62,7 +62,7 @@ function initialize({ renderer, viewport, canvas, labels, categoryNames, effects
   controls.minZoom = 0.65;
   controls.maxZoom = 4;
   controls.maxPolarAngle = Math.PI * 0.48;
-  renderer.setClearColor('#ecece8');
+  renderer.setClearColor(getComputedStyle(viewport).getPropertyValue('--bg').trim());
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
 
   const geometries = buildGeometries(meshes);

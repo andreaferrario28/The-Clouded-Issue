@@ -51,7 +51,7 @@ document.addEventListener('DOMContentLoaded', () => {
   };
 
   const levelNames = ['Rassicurante', 'Moderato', 'Critico', 'Estremo'];
-  const parameterRows = document.getElementById('scenarioParameters');
+  const parameters = document.getElementById('scenarioParameters');
   const details = document.getElementById('scenarioDetails');
   const detailName = document.getElementById('scenarioDetailName');
   const detailLevel = document.getElementById('scenarioDetailLevel');
@@ -69,13 +69,14 @@ document.addEventListener('DOMContentLoaded', () => {
     codeList.append(new Option(id));
   }
 
-  const parameterCells = Object.entries(EFFECTS_DB).map(([key, { name }]) => {
-    const row = parameterRows.insertRow();
-    const heading = document.createElement('th');
-    heading.scope = 'row';
-    heading.textContent = name;
-    row.append(heading);
-    return [key, row.insertCell()];
+  const parameterValues = Object.entries(EFFECTS_DB).map(([key, { name }]) => {
+    const pair = document.createElement('div');
+    const term = document.createElement('dt');
+    const value = document.createElement('dd');
+    term.textContent = name;
+    pair.append(term, value);
+    parameters.append(pair);
+    return [key, value];
   });
 
   function el(tag, attrs = {}) {
@@ -217,9 +218,9 @@ document.addEventListener('DOMContentLoaded', () => {
     const { type, total } = classifyScenario(sc);
     scenarioType.textContent = type;
     scenarioScore.textContent = `${formatScenarioValue(total)}/16`;
-    for (const [key, cell] of parameterCells) {
-      cell.textContent = `${formatScenarioValue(sc[key])}/4`;
-      cell.title = levelNames[Math.round(sc[key]) - 1];
+    for (const [key, value] of parameterValues) {
+      value.textContent = `${formatScenarioValue(sc[key])}/4`;
+      value.title = levelNames[Math.round(sc[key]) - 1];
     }
     renderMapLayers(sc);
     showDetails(focusedCategory);

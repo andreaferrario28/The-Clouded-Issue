@@ -1,5 +1,5 @@
-const stage = document.querySelector('.home-stage');
-const trail = stage.querySelector('.home-trail');
+const homePage = document.querySelector('.home-page');
+const trail = homePage.querySelector('.home-trail');
 const canAnimate = window.matchMedia('(prefers-reduced-motion: no-preference)');
 
 const effectFiles = [
@@ -36,7 +36,7 @@ function resetTrail() {
   waves = [];
   cancelAnimationFrame(waveFrame);
   waveFrame = 0;
-  cellSize = 20 * Math.min(1.25, Math.max(0.65, stage.clientWidth / 974));
+  cellSize = 20 * Math.min(1.25, Math.max(0.65, trail.clientWidth / 974));
 
   if (canAnimate.matches && effects.length === 0) {
     effects = effectFiles.map((file) => {
@@ -96,7 +96,7 @@ function emitStripe(x, y, horizontal) {
 }
 
 function samplePointer(event) {
-  const { left, top } = stage.getBoundingClientRect();
+  const { left, top } = trail.getBoundingClientRect();
   const x = event.clientX - left;
   const y = event.clientY - top;
   if (!lastSample) {
@@ -169,9 +169,10 @@ function drawWaves(now) {
   waveFrame = waves.length ? requestAnimationFrame(drawWaves) : 0;
 }
 
-stage.addEventListener('click', (event) => {
-  if (!canAnimate.matches || !event.detail || (lastPressType || event.pointerType) !== 'mouse') return;
-  const { left, top, width, height } = stage.getBoundingClientRect();
+homePage.addEventListener('click', (event) => {
+  if (!canAnimate.matches || !event.detail || (lastPressType || event.pointerType) !== 'mouse' ||
+      event.target.closest('a, button')) return;
+  const { left, top, width, height } = trail.getBoundingClientRect();
   const column = Math.round((event.clientX - left) / cellSize);
   const row = Math.round((event.clientY - top) / cellSize);
   const cells = spreadWave(column, row, Math.ceil(width / cellSize), Math.ceil(height / cellSize));
@@ -182,16 +183,17 @@ stage.addEventListener('click', (event) => {
   if (!waveFrame) waveFrame = requestAnimationFrame(drawWaves);
 });
 
-stage.addEventListener('pointerdown', (event) => {
+homePage.addEventListener('pointerdown', (event) => {
   if (event.isPrimary) lastPressType = event.pointerType;
-  if (!canAnimate.matches || event.pointerType !== 'touch' || !event.isPrimary) return;
+  if (!canAnimate.matches || event.pointerType !== 'touch' || !event.isPrimary ||
+      event.target.closest('a, button')) return;
   activeTouch = event.pointerId;
   lastSample = null;
-  stage.setPointerCapture(event.pointerId);
+  homePage.setPointerCapture(event.pointerId);
   samplePointer(event);
 });
 
-stage.addEventListener('pointermove', (event) => {
+homePage.addEventListener('pointermove', (event) => {
   if (!canAnimate.matches) return;
   const movingTouch = event.pointerId === activeTouch;
   const movingMouse = activeTouch === null && event.pointerType === 'mouse';
@@ -204,11 +206,11 @@ function endTouch(event) {
   lastSample = null;
 }
 
-stage.addEventListener('pointerup', endTouch);
-stage.addEventListener('pointercancel', endTouch);
-stage.addEventListener('lostpointercapture', endTouch);
+homePage.addEventListener('pointerup', endTouch);
+homePage.addEventListener('pointercancel', endTouch);
+homePage.addEventListener('lostpointercapture', endTouch);
 
-stage.addEventListener('pointerleave', () => {
+homePage.addEventListener('pointerleave', () => {
   if (activeTouch === null) lastSample = null;
 });
 window.addEventListener('resize', resetTrail);
