@@ -8,6 +8,8 @@ document.addEventListener('DOMContentLoaded', () => {
   const modeTrack = document.getElementById('plotterModes');
   const codeTrack = document.getElementById('plotterCodes');
   const codeWheel = codeTrack.closest('.plotter-code-wheel');
+  const dayTrack = document.getElementById('plotterDays');
+  const dayWheel = dayTrack.closest('.plotter-day-wheel');
   const showAll = document.getElementById('plotterShowAll');
   const gallery = document.getElementById('plotterGallery');
   const galleryTitle = document.getElementById('plotterGalleryTitle');
@@ -28,6 +30,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const overviewSteps = [0.5, 0.75, 1, 1.25, 1.5, 2, 2.5, 3];
   const zoomSteps = {
     all: overviewSteps,
+    day: overviewSteps,
     mean: overviewSteps,
     individual: overviewSteps,
   };
@@ -50,6 +53,10 @@ document.addEventListener('DOMContentLoaded', () => {
   let requestedType = '';
   let currentCode = '';
   let codeRecords = [];
+  const dailyRecords = groupByDay(SCENARIO_RECORDS);
+  const exhibitionDays = [...dailyRecords.keys()].filter(Boolean).sort();
+  if (dailyRecords.has('')) exhibitionDays.push('');
+  let currentDay = exhibitionDays[0];
   let galleryScroll = 0;
   let selection = null;
   let chartId = 0;
@@ -164,6 +171,15 @@ document.addEventListener('DOMContentLoaded', () => {
     currentCode = value;
     render(true);
   });
+  const days = makeWheel(dayTrack, 'day', value => {
+    currentDay = value;
+    render(true);
+  });
+  days.setChoices(exhibitionDays.map(day => ({
+    value: day,
+    label: day ? day.split('-').reverse().join('/') : 'Senza data',
+    title: day ? formatScenarioDay(day) : undefined,
+  })));
   types.setChoices([
     { value: '', label: 'Tipologia di scenario', title: 'Tutte le tipologie' },
     ...SCENARIO_TYPES.map(({ name, max }, index) => {
@@ -181,6 +197,8 @@ document.addEventListener('DOMContentLoaded', () => {
   function updateWheels(records) {
     types.setValue(requestedType);
     modes.setValue(mode);
+    dayWheel.hidden = mode !== 'day' || !exhibitionDays.length;
+    if (!dayWheel.hidden) days.setValue(currentDay);
     codeWheel.hidden = mode !== 'individual' || !records.length;
     if (!codeWheel.hidden) {
       const ordered = orderedScenarios(records);
@@ -508,32 +526,14 @@ document.addEventListener('DOMContentLoaded', () => {
     return graph;
   }
 
-  function makeCard(records, title, subtitle) {
-    const figure = document.createElement('figure');
-    figure.className = 'plotter-card';
-    const caption = document.createElement('figcaption');
-    const heading = document.createElement('h2');
-    heading.textContent = title;
-    const count = document.createElement('span');
-    count.textContent = subtitle;
-    caption.append(heading, count);
-    figure.append(caption, drawChart(records, title));
-    return figure;
-  }
-
-  function byDay(records) {
+  function groupByDay(records) {
     const groups = new Map();
     for (const record of records) {
       const { day } = scenarioOccurrence(record);
       if (!groups.has(day)) groups.set(day, []);
       groups.get(day).push(record);
     }
-    const days = [...groups.keys()].filter(Boolean).sort();
-    if (groups.has('')) days.push('');
-    return days.map(day => {
-      const group = groups.get(day);
-      return makeCard(group, day ? formatScenarioDay(day) : 'Senza data', scenarioCount(group.length));
-    });
+    return groups;
   }
 
   function scenarioCount(count) {
@@ -622,37 +622,38 @@ document.addEventListener('DOMContentLoaded', () => {
       top: previousViewport.scrollTop,
     };
     const total = SCENARIO_RECORDS.length;
+    const available = mode === 'day' ? dailyRecords.get(currentDay) ?? [] : SCENARIO_RECORDS;
     const records = requestedType
-      ? SCENARIO_RECORDS.filter(scenario => scenario.type === requestedType)
-      : SCENARIO_RECORDS;
+      ? available.filter(scenario => scenario.type === requestedType)
+      : available;
 
     updateWheels(records);
     stage.dataset.mode = mode;
     alignSlashes();
-    countLabel.textContent = records.length === total
-      ? scenarioCount(total)
+    countLabel.textContent = mode === 'day' || records.length === total
+      ? scenarioCount(records.length)
       : `${records.length} di ${total} scenari`;
     if (SCENARIO_RECORDS_ARE_EXAMPLES) countLabel.textContent += ' · Dati di esempio';
     message.textContent = '';
-    if (!records.length) message.textContent = 'Nessuno scenario corrisponde ai filtri.';
-    else if (mode === 'day' && records.some(record => !scenarioOccurrence(record).day)) {
-      message.textContent = 'Gli scenari senza data di raccolta sono riuniti in «Senza data».';
-    }
+    if (!records.length) message.textContent = mode === 'day'
+      ? 'Nessuno scenario corrisponde ai filtri per questo giorno.'
+      : 'Nessuno scenario corrisponde ai filtri.';
     message.hidden = !message.textContent;
     const canZoom = Boolean(zoomSteps[mode] && records.length);
     zoom.hidden = !canZoom && mode !== 'individual';
     for (const control of [zoomOut, zoomIn, zoomFit, zoomValue]) control.hidden = !canZoom;
     showAll.hidden = mode !== 'individual';
     order.closest('label').hidden = mode !== 'individual';
-    results.className = `plotter-results plotter-results--${mode === 'day' ? 'day' : 'all'}`;
     traces.clear();
 
     if (!records.length) results.replaceChildren();
-    else if (mode === 'day') results.replaceChildren(...byDay(records));
     else {
       const mean = mode === 'mean' ? meanScenario(records) : null;
       const displayed = mode === 'individual' ? [codeRecords.find(record => record.id === currentCode)] : records;
-      const title = mean ? 'Scenario medio' : mode === 'individual' ? `Scenario ${currentCode}` : 'Grafico cumulativo';
+      let title = 'Grafico cumulativo';
+      if (mode === 'mean') title = 'Scenario medio';
+      if (mode === 'day') title = currentDay ? formatScenarioDay(currentDay) : 'Senza data';
+      if (mode === 'individual') title = `Scenario ${currentCode}`;
       const graph = drawChart(mean ? [] : displayed, title, mean);
       const viewport = document.createElement('div');
       viewport.className = 'plotter-overview';
@@ -661,7 +662,7 @@ document.addEventListener('DOMContentLoaded', () => {
       viewport.setAttribute('aria-label', title);
       viewport.append(graph);
       results.replaceChildren(viewport);
-      if (mean) results.prepend(meanValues(mean));
+      if (mean) results.append(meanValues(mean));
       sizeOverview();
     }
     setZoom(zoomIndices[mode], true);

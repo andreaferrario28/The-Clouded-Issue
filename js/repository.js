@@ -15,7 +15,10 @@ document.addEventListener('DOMContentLoaded', () => {
   const count = document.getElementById('repoCount');
   const message = document.getElementById('repoMessage');
   const viewport = document.getElementById('repoViewport');
-  const toolbar = form.closest('.repo-toolbar');
+  const tools = form.closest('.repo-tools');
+  const toolbar = tools.parentElement;
+  const repository = toolbar.parentElement;
+  const viewToggle = document.getElementById('repoViewToggle');
   const extent = document.getElementById('repoExtent');
   const world = document.getElementById('repoWorld');
   const branch = document.getElementById('repoBranch');
@@ -39,7 +42,6 @@ document.addEventListener('DOMContentLoaded', () => {
     { key: 'falda', cluster: 'environment', label: 'Falda', effect: 'Acqua e falde' },
     { key: 'via', cluster: 'territory', label: 'Valutazione ambientale' },
     { key: 'emissioni', cluster: 'health', label: 'Emissioni', effect: 'Emissioni' },
-    { key: 'datacenter', cluster: 'infrastructure', label: 'Data center' },
     { key: 'lavoro', cluster: 'infrastructure', label: 'Posti di lavoro', effect: 'Lavoro ed economia' },
     { key: 'areeverdi', cluster: 'environment', label: 'Aree verdi', effect: 'Flora e fauna' },
     { key: 'suolo', cluster: 'environment', label: 'Suolo agricolo', effect: 'Uso del suolo' },
@@ -69,7 +71,10 @@ document.addEventListener('DOMContentLoaded', () => {
     portale_ricerca: 'Ricerca tramite portale',
     solo_riferimento_locale: 'Solo riferimento locale',
   };
-  const keywordsByLabel = new Map(keywords.map(word => [word.label, word]));
+  const keywordClusters = new Map([
+    ...keywords.map(word => [word.label, word.cluster]),
+    ['Data center', 'infrastructure'],
+  ]);
   const archive = window.CLOUDED_SOURCES.map(record => ({
     ...record,
     index: normalize([
@@ -101,7 +106,7 @@ document.addEventListener('DOMContentLoaded', () => {
   ]);
 
   function recordCluster(record) {
-    return keywordsByLabel.get(record.parametri[0])?.cluster ?? 'territory';
+    return keywordClusters.get(record.parametri[0]) ?? 'territory';
   }
 
   function updateFilterOptions() {
@@ -115,6 +120,7 @@ document.addEventListener('DOMContentLoaded', () => {
   let cloudNodes = [];
   let connections = [];
   let opener = null;
+  let circuit = false;
   let activeSource = null;
   let zoom = 1;
   let drag = null;
@@ -189,12 +195,7 @@ document.addEventListener('DOMContentLoaded', () => {
         button.setAttribute('aria-expanded', 'true');
         summary.hidden = false;
       }
-      updateExtent();
-      drawConnections();
-      if (!wasOpen && summary.getBoundingClientRect().bottom > viewport.getBoundingClientRect().bottom) {
-        const area = viewport.getBoundingClientRect();
-        viewport.scrollTop += button.getBoundingClientRect().top - area.top - revealInset(area);
-      }
+      if (!wasOpen) revealInToolbar(button, summary);
     });
     row.append(heading, summary);
     return row;
@@ -210,6 +211,16 @@ document.addEventListener('DOMContentLoaded', () => {
   function revealInset(area) {
     const panel = toolbar.getBoundingClientRect();
     return panel.width > area.width - 80 ? Math.max(24, panel.bottom - area.top + 12) : 24;
+  }
+
+  function revealInToolbar(element, end = element) {
+    const scroller = getComputedStyle(branch).overflowY === 'auto' ? branch : toolbar;
+    const panel = scroller.getBoundingClientRect();
+    const start = element.getBoundingClientRect();
+    const inset = scroller === branch && documents.contains(element) ? title.parentElement.offsetHeight : 0;
+    if (start.top < panel.top + inset || end.getBoundingClientRect().bottom > panel.bottom) {
+      scroller.scrollTop += start.top - panel.top - inset - 8;
+    }
   }
 
   function reveal(element) {
@@ -236,13 +247,12 @@ document.addEventListener('DOMContentLoaded', () => {
     opener.setAttribute('aria-expanded', 'true');
     const showDetails = word.kind === 'source';
     title.textContent = showDetails ? 'Dettagli della fonte' : word.label;
-    documents.classList.toggle('has-single-source', showDetails);
     documents.replaceChildren(...records.map(record => makeSourceNode(record, showDetails)));
     branch.hidden = false;
-    updateExtent();
-    drawConnections();
+    branch.scrollTop = 0;
+    updateHighlight();
     title.focus({ preventScroll: true });
-    reveal(title);
+    revealInToolbar(title);
   }
 
   function closeDocuments(restoreFocus = false) {
@@ -253,12 +263,23 @@ document.addEventListener('DOMContentLoaded', () => {
     branch.hidden = true;
     documents.replaceChildren();
     button.setAttribute('aria-expanded', 'false');
-    updateExtent();
-    drawConnections();
+    updateHighlight();
     if (restoreFocus) {
       button.focus({ preventScroll: true });
-      reveal(button);
     }
+  }
+
+  function updateHighlight() {
+    const visible = new Set([opener]);
+    for (const [source, related] of connections) {
+      if (source.button === opener) visible.add(related.button);
+      if (related.button === opener) visible.add(source.button);
+    }
+    for (const { button } of cloudNodes) {
+      button.toggleAttribute('data-unrelated', Boolean(opener && !visible.has(button)));
+      button.toggleAttribute('data-related', Boolean(opener && button !== opener && visible.has(button)));
+    }
+    drawConnections();
   }
 
   function updateExtent() {
@@ -310,7 +331,8 @@ document.addEventListener('DOMContentLoaded', () => {
       + (cloudNodes.length - clusters.size) * rowGap;
     const footprint = [...sizes.values()].reduce((area, [w, h]) => area + (w + 10) * (h + rowGap), 0);
     const availableHeight = Math.max(300, viewport.clientHeight - cloud.offsetTop);
-    const height = Math.max(availableHeight, narrow ? groupsHeight + 20 * (clusters.size + 1) : Math.ceil(footprint * 1.35 / width));
+    const height = Math.max(availableHeight,
+      narrow ? groupsHeight + 20 * (clusters.size + 1) : Math.ceil(footprint * 1.35 / width));
     const clusterGap = (height - groupsHeight) / (clusters.size + 1);
     let mobileTop = clusterGap;
     let bottom = height;
@@ -373,7 +395,8 @@ document.addEventListener('DOMContentLoaded', () => {
     cancelAnimationFrame(animationFrame);
     animationFrame = 0;
     settlingFrames = 0;
-    world.style.setProperty('--repo-hud-space', `${toolbar.offsetTop + toolbar.offsetHeight + 12}px`);
+    const inset = toolbar.offsetTop + Math.min(toolbar.clientHeight, tools.offsetHeight) + 12;
+    world.style.setProperty('--repo-hud-space', `${inset}px`);
     world.style.width = `${viewport.clientWidth}px`;
     placeNodes();
     mapWidth = cloud.offsetWidth;
@@ -498,7 +521,6 @@ document.addEventListener('DOMContentLoaded', () => {
 
   function drawConnections() {
     if (!context) return;
-    const frame = world.getBoundingClientRect();
     const scale = Math.min(window.devicePixelRatio || 1, 2);
     const width = Math.round(world.offsetWidth * scale);
     const height = Math.round(world.offsetHeight * scale);
@@ -507,50 +529,34 @@ document.addEventListener('DOMContentLoaded', () => {
     context.setTransform(scale, 0, 0, scale, 0, 0);
     context.clearRect(0, 0, width / scale, height / scale);
 
-    const coordinate = (x, y) => ({
-      x: (x - frame.left) / zoom,
-      y: (y - frame.top) / zoom,
-    });
     const offsetX = cloud.offsetLeft;
     const offsetY = cloud.offsetTop;
     const points = new Map(cloudNodes.map(node => [node, { x: offsetX + node.x + node.dotX, y: offsetY + node.y + node.dotY }]));
-    for (const [source, related] of connections) {
-      const a = points.get(source);
-      const b = points.get(related);
-      const muted = mutedKinds.has(source.kind) || mutedKinds.has(related.kind);
-      const selected = opener === source.button || opener === related.button;
-      context.strokeStyle = selected ? accent : 'rgb(85 85 85 / 24%)';
-      context.globalAlpha = muted ? 0.18 : 1;
-      context.lineWidth = selected ? 1.2 : 0.8;
-      context.beginPath();
-      context.moveTo(a.x, a.y);
-      context.lineTo(b.x, b.y);
-      context.stroke();
-    }
-    const active = cloudNodes.find(node => node.button === opener);
-    context.globalAlpha = mutedKinds.has(active?.kind) ? 0.18 : 1;
-    if (active) {
-      const dot = points.get(active);
-      const header = title.getBoundingClientRect();
-      const junction = coordinate(header.left, header.top + header.height / 2);
-      const trunk = coordinate(header.left, documents.getBoundingClientRect().top - 11 * zoom);
-      context.strokeStyle = accent;
-      context.lineWidth = 1.15;
-      context.beginPath();
-      context.moveTo(dot.x, dot.y);
-      context.lineTo(dot.x, junction.y);
-      context.lineTo(junction.x, junction.y);
-      context.lineTo(trunk.x, trunk.y);
-      for (const button of documents.querySelectorAll('.repo-source-node')) {
-        const rect = button.getBoundingClientRect();
-        const target = coordinate(rect.left, rect.top + rect.height / 2);
-        const rail = target.x - 12;
-        context.moveTo(trunk.x, trunk.y);
-        context.lineTo(rail, trunk.y);
-        context.lineTo(rail, target.y);
-        context.lineTo(target.x, target.y);
+    // Paint selected wires last so they stay readable at intersections.
+    for (const highlighted of opener ? [false, true] : [false]) {
+      for (const [source, related] of connections) {
+        const selected = opener === source.button || opener === related.button;
+        if (selected !== highlighted) continue;
+        const a = points.get(source);
+        const b = points.get(related);
+        const muted = mutedKinds.has(source.kind) || mutedKinds.has(related.kind);
+        context.strokeStyle = selected ? accent : '#555555';
+        context.globalAlpha = (selected ? 0.93 : opener ? 0.06 : 0.24) * (muted ? 0.18 : 1);
+        context.lineWidth = selected ? 1.65 : 0.8;
+        context.beginPath();
+        context.moveTo(a.x, a.y);
+        if (circuit) {
+          const elbow = (a.x + b.x) / 2;
+          context.lineTo(elbow, a.y);
+          context.lineTo(elbow, b.y);
+          if (!opener || selected) {
+            context.fillStyle = context.strokeStyle;
+            context.fillRect(elbow - 1.5, b.y - 1.5, 3, 3);
+          }
+        }
+        context.lineTo(b.x, b.y);
+        context.stroke();
       }
-      context.stroke();
     }
   }
 
@@ -600,6 +606,7 @@ document.addEventListener('DOMContentLoaded', () => {
       const button = document.createElement('button');
       const dot = document.createElement('span');
       const label = document.createElement('span');
+      const text = document.createElement('span');
       button.type = 'button';
       button.className = 'repo-word';
       button.dataset.kind = word.kind;
@@ -611,7 +618,10 @@ document.addEventListener('DOMContentLoaded', () => {
       if (word.kind === 'source') button.title = word.label;
       dot.className = 'repo-word-dot';
       dot.setAttribute('aria-hidden', 'true');
-      label.textContent = word.label;
+      label.className = 'repo-word-label';
+      text.className = 'repo-word-text';
+      text.textContent = word.label;
+      label.append(text);
       button.append(dot, label);
       const key = word.kind === 'source' ? records[0].id : word.label;
       const node = { entry, button, dot, records, cluster: word.cluster, kind: word.kind, key: `${word.kind}:${key}`, linkWeight: 1 };
@@ -669,15 +679,19 @@ document.addEventListener('DOMContentLoaded', () => {
     render();
   });
   closeButton.addEventListener('click', () => closeDocuments(true));
+  viewToggle.addEventListener('click', () => {
+    circuit = !circuit;
+    viewToggle.setAttribute('aria-pressed', String(circuit));
+    repository.classList.toggle('repo-circuit', circuit);
+    layoutCloud();
+  });
   document.addEventListener('keydown', event => {
     if (event.key !== 'Escape' || !opener) return;
-    if (activeSource) {
+    if (activeSource && opener.dataset.kind !== 'source') {
       const button = activeSource.button;
       closeSource();
-      updateExtent();
-      drawConnections();
       button.focus({ preventScroll: true });
-      reveal(button);
+      revealInToolbar(button);
     } else closeDocuments(true);
   });
 
@@ -689,8 +703,7 @@ document.addEventListener('DOMContentLoaded', () => {
   });
   viewport.addEventListener('wheel', event => {
     if (event.ctrlKey || event.metaKey || event.shiftKey ||
-        Math.abs(event.deltaY) <= Math.abs(event.deltaX) ||
-        event.target.closest('.repo-source-summary')) return;
+        Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return;
     event.preventDefault();
     const frame = viewport.getBoundingClientRect();
     const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? viewport.clientHeight : 1;
@@ -701,8 +714,7 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }, { passive: false });
   viewport.addEventListener('pointerdown', event => {
-    if (drag || !event.isPrimary || event.button !== 0 ||
-        event.target.closest('#repoBranchClose, a, .repo-source-summary')) return;
+    if (drag || !event.isPrimary || event.button !== 0) return;
     const button = event.target.closest('.repo-word');
     const node = button && cloudNodes.find(item => item.button === button);
     if (event.pointerType === 'touch' && !node) return;
@@ -750,7 +762,7 @@ document.addEventListener('DOMContentLoaded', () => {
   viewport.addEventListener('lostpointercapture', stopDrag);
   const resizeObserver = new ResizeObserver(layoutCloud);
   resizeObserver.observe(viewport);
-  resizeObserver.observe(toolbar);
+  resizeObserver.observe(tools);
   document.fonts.ready.then(layoutCloud);
   updateFilterOptions();
   render();
