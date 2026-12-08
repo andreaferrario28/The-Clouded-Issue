@@ -27,6 +27,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const zoomIn = document.getElementById('plotterZoomIn');
   const zoomFit = document.getElementById('plotterZoomFit');
   const zoomValue = document.getElementById('plotterZoomValue');
+  const exportButton = document.getElementById('plotterExport');
   const overviewSteps = [0.5, 0.75, 1, 1.25, 1.5, 2, 2.5, 3];
   const zoomSteps = {
     all: overviewSteps,
@@ -615,6 +616,65 @@ document.addEventListener('DOMContentLoaded', () => {
     return values;
   }
 
+  function exportSvg() {
+    const graph = results.querySelector('.plotter-overview .plotter-graph');
+    if (!graph || mode !== 'all') return;
+
+    const svg = graph.cloneNode(true);
+    const { width, height } = graph.viewBox.baseVal;
+    svg.setAttribute('width', width);
+    svg.setAttribute('height', height);
+    svg.setAttribute('role', 'img');
+    svg.prepend(svgElement('title', {}, 'The Clouded Issue · Vista cumulativa'));
+
+    const readStyle = selector => getComputedStyle(graph.querySelector(selector));
+    const grid = svg.querySelector('.plotter-grid');
+    const gridStyle = readStyle('.plotter-grid');
+    grid.id = 'griglia';
+    grid.setAttribute('fill', gridStyle.fill);
+    grid.setAttribute('stroke', gridStyle.stroke);
+    grid.setAttribute('stroke-width', gridStyle.strokeWidth);
+    const dash = readStyle('.plotter-grid circle').strokeDasharray;
+    for (const circle of grid.querySelectorAll('circle')) circle.setAttribute('stroke-dasharray', dash);
+
+    const curves = svg.querySelector('.plotter-traces');
+    curves.id = 'scenari';
+    curves.setAttribute('fill', 'none');
+    curves.setAttribute('stroke', getComputedStyle(document.documentElement).getPropertyValue('--accent').trim());
+    curves.setAttribute('stroke-opacity', '0.52');
+    for (const trace of curves.querySelectorAll('.plotter-series')) {
+      const path = trace.querySelector('.plotter-line');
+      path.setAttribute('stroke-width', path.style.getPropertyValue('--plotter-ink-width'));
+      path.removeAttribute('style');
+      trace.replaceWith(path);
+    }
+
+    const labels = svg.querySelector('.plotter-labels');
+    const labelStyle = readStyle('.plotter-labels');
+    labels.id = 'etichette';
+    labels.setAttribute('font-family', labelStyle.fontFamily);
+    labels.setAttribute('font-size', labelStyle.fontSize);
+    labels.setAttribute('fill', labelStyle.fill);
+    labels.setAttribute('stroke', labelStyle.stroke);
+    labels.setAttribute('stroke-width', labelStyle.strokeWidth);
+    labels.setAttribute('paint-order', 'stroke fill');
+    const headingStyle = readStyle('.plotter-axis-name');
+    for (const heading of labels.querySelectorAll('.plotter-axis-name')) {
+      heading.setAttribute('font-size', headingStyle.fontSize);
+      heading.setAttribute('text-anchor', headingStyle.textAnchor);
+    }
+
+    const file = new Blob([new XMLSerializer().serializeToString(svg)], { type: 'image/svg+xml;charset=utf-8' });
+    const url = URL.createObjectURL(file);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `the-clouded-issue-cumulativa${requestedType ? `-${requestedType.toLowerCase()}` : ''}.svg`;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
   function render(keepPosition = false) {
     const previousViewport = keepPosition ? results.querySelector('.plotter-overview') : null;
     const scrollPosition = previousViewport && {
@@ -643,6 +703,7 @@ document.addEventListener('DOMContentLoaded', () => {
     zoom.hidden = !canZoom && mode !== 'individual';
     for (const control of [zoomOut, zoomIn, zoomFit, zoomValue]) control.hidden = !canZoom;
     showAll.hidden = mode !== 'individual';
+    exportButton.hidden = mode !== 'all' || !records.length;
     order.closest('label').hidden = mode !== 'individual';
     traces.clear();
 
@@ -676,6 +737,7 @@ document.addEventListener('DOMContentLoaded', () => {
   zoomOut.addEventListener('click', () => setZoom(zoomIndices[mode] - 1));
   zoomIn.addEventListener('click', () => setZoom(zoomIndices[mode] + 1));
   zoomFit.addEventListener('click', fitZoom);
+  exportButton.addEventListener('click', exportSvg);
   preview.querySelector('button').addEventListener('click', closePreview);
   previewMatch.addEventListener('change', () => {
     const matching = traces.get(selection?.id)?.matching;

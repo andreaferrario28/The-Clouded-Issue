@@ -9,6 +9,7 @@ const PLANES = CAT_KEYS.map((category, component) => ({ category, component }));
 const SPACING = 0.155;
 const EXTRACTION_DISTANCE = 0.2;
 const DURATION = 900;
+const PREVIEW_ROTATION_SPEED = 0.3;
 const MAP_RADIUS = 1.1;
 const STACK_VIEW = { phi: 1.19, theta: 0.57, zoom: 1.2 };
 const DETAIL_VIEW = { phi: 0.59, theta: 0.25, zoom: 1.1 };
@@ -42,19 +43,19 @@ async function prepare(options, onProgress) {
   return prepareModel(options, onProgress);
 }
 
-export async function createScenarioViewer({ viewport, canvas, labels, categoryNames, onProgress, onFocusChange }) {
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+export async function createScenarioViewer({ viewport, canvas, labels, categoryNames, onProgress, onFocusChange, autoRotate = false }) {
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: !autoRotate });
   try {
     const size = viewport.parentElement.clientWidth < 600 ? 512 : 1024;
     const [{ effects, meshes }, paths] = await Promise.all([prepare({ size }, onProgress), loadPaths()]);
-    return initialize({ renderer, viewport, canvas, labels, categoryNames, effects, meshes, paths, onFocusChange });
+    return initialize({ renderer, viewport, canvas, labels, categoryNames, effects, meshes, paths, onFocusChange, autoRotate });
   } catch (error) {
     renderer.dispose();
     throw error;
   }
 }
 
-function initialize({ renderer, viewport, canvas, labels, categoryNames, effects, meshes, paths, onFocusChange }) {
+function initialize({ renderer, viewport, canvas, labels, categoryNames, effects, meshes, paths, onFocusChange, autoRotate }) {
   const scene = new THREE.Scene();
   const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.01, 4);
   const controls = new OrbitControls(camera, canvas);
@@ -63,7 +64,7 @@ function initialize({ renderer, viewport, canvas, labels, categoryNames, effects
   controls.maxZoom = 4;
   controls.maxPolarAngle = Math.PI * 0.48;
   renderer.setClearColor(getComputedStyle(viewport).getPropertyValue('--bg').trim());
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+  renderer.setPixelRatio(autoRotate ? 0.6 : Math.min(window.devicePixelRatio, 1.5));
 
   const geometries = buildGeometries(meshes);
   const textures = makeEffectTextures(effects, renderer);
@@ -191,7 +192,7 @@ function initialize({ renderer, viewport, canvas, labels, categoryNames, effects
     transition = {
       start: performance.now(),
       from,
-      to: { ...view, theta: from.theta + rotation },
+      to: { ...view, theta: from.theta + (autoRotate ? 0 : rotation) },
       fromDetail: detail,
       targetDetail,
       fromSpread: spread,
@@ -217,9 +218,17 @@ function initialize({ renderer, viewport, canvas, labels, categoryNames, effects
     dirty = true;
   }
 
-  function updateTransition(now) {
-    if (!transition) return;
+  function updateTransition(now, turn) {
+    if (!transition) {
+      if (turn) {
+        const view = captureView();
+        setView({ ...view, theta: view.theta + turn });
+      }
+      return;
+    }
     const { start, from, to, fromDetail, targetDetail, fromSpread, targetSpread } = transition;
+    from.theta += turn;
+    to.theta += turn;
     const progress = reducedMotion.matches ? 1 : Math.min(1, (now - start) / DURATION);
     const eased = THREE.MathUtils.smootherstep(progress, 0, 1);
     const mix = THREE.MathUtils.lerp;
@@ -299,7 +308,8 @@ function initialize({ renderer, viewport, canvas, labels, categoryNames, effects
   }
 
   function draw(now, dt) {
-    updateTransition(now);
+    const turn = autoRotate && !reducedMotion.matches ? dt * PREVIEW_ROTATION_SPEED : 0;
+    updateTransition(now, turn);
     camera.updateMatrixWorld();
     moveSheets();
     updateProjection();

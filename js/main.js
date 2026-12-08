@@ -1,3 +1,7 @@
+if (window.self !== window.top && new URLSearchParams(location.search).has('anteprima')) {
+  document.documentElement.classList.add('is-home-preview');
+}
+
 document.addEventListener('DOMContentLoaded', () => {
   const toggle = document.querySelector('.menu-toggle');
   const navLinks = document.querySelector('.nav-links');

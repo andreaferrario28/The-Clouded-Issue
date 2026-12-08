@@ -1,17 +1,27 @@
 const homePage = document.querySelector('.home-page');
 const trail = homePage.querySelector('.home-trail');
 const canAnimate = window.matchMedia('(prefers-reduced-motion: no-preference)');
+const stage = homePage.querySelector('.home-stage');
+const scenarioPreview = stage.querySelector('[data-scenario-preview]');
+const scenarioFrame = scenarioPreview.querySelector('iframe');
+let movingPreview = null;
 
-const effectFiles = [
+const microgeometryFiles = [
   'brownfield.svg',
   'calore.svg',
-  'campi.svg',
-  'elettricità.svg',
-  'emissioni.svg',
-  'falde.svg',
-  'fauna.svg',
-  'posti di lavoro.svg',
+  'civili incazzati.svg',
+  'civili preoccuapati.svg',
+  'civili.svg',
+  'edificio1.svg',
+  'edificio2.svg',
+  'edificio3.svg',
+  'emissione.svg',
+  'falda.svg',
+  'fauna e flora.svg',
+  'greenfield.svg',
+  'lavoro.svg',
   'rumore.svg',
+  'traliccio.svg',
   'valore immobiliare.svg',
 ];
 
@@ -25,7 +35,8 @@ let effects = [];
 let lastSample = null;
 let activeTouch = null;
 let lastPressType = null;
-let cellSize = 20;
+let cellSize = 12;
+let trailCellSize = 8;
 let waves = [];
 let waveFrame = 0;
 
@@ -36,20 +47,22 @@ function resetTrail() {
   waves = [];
   cancelAnimationFrame(waveFrame);
   waveFrame = 0;
-  cellSize = 20 * Math.min(1.25, Math.max(0.65, trail.clientWidth / 974));
+  cellSize = 12 * Math.min(1.2, Math.max(0.7, trail.clientWidth / 974));
+  trailCellSize = cellSize * 2 / 3;
 
   if (canAnimate.matches && effects.length === 0) {
-    effects = effectFiles.map((file) => {
+    effects = microgeometryFiles.map((file) => {
       const image = new Image();
       image.alt = '';
-      image.src = `Assets/Effetti/${encodeURIComponent(file)}`;
+      image.src = `Assets/micro-geometry/${encodeURIComponent(file)}`;
       return image;
     });
   }
 }
 
 function addParticle(column, row, distanceFromCenter, extraLifetime = 0) {
-  const cell = `${column},${row}`;
+  const wave = extraLifetime > 0;
+  const cell = `${wave ? 'wave' : 'trail'}:${column},${row}`;
   if (particles.has(cell)) return;
 
   const effect = effects[Math.floor(Math.random() * effects.length)];
@@ -57,42 +70,37 @@ function addParticle(column, row, distanceFromCenter, extraLifetime = 0) {
 
   if (particles.size >= maxParticles) {
     const [oldestCell, oldestParticle] = particles.entries().next().value;
-    oldestParticle.remove();
+    oldestParticle.element.remove();
     particles.delete(oldestCell);
   }
 
-  const particle = effect.cloneNode();
-  const size = cellSize * (0.8 + Math.random() * 0.3 - distanceFromCenter * 0.16);
-  const lifetime = 850 + Math.random() * 250 - distanceFromCenter * 100 + extraLifetime;
+  const element = effect.cloneNode();
+  const spacing = wave ? cellSize : trailCellSize;
+  const particle = { element, x: column * spacing, y: row * spacing, wave };
+  const size = cellSize * (wave ? 1 : 0.88) * (0.75 + Math.random() * 0.25 - distanceFromCenter * 0.12);
+  const lifetime = (wave ? 240 + extraLifetime : 740) + Math.random() * 100 - distanceFromCenter * 35;
 
-  particle.className = 'home-particle';
-  particle.style.left = `${column * cellSize}px`;
-  particle.style.top = `${row * cellSize}px`;
-  particle.style.setProperty('--particle-size', `${size}px`);
-  particle.style.setProperty('--particle-lifetime', `${lifetime}ms`);
-  particle.addEventListener('animationend', () => {
-    particle.remove();
+  element.className = 'home-particle';
+  element.style.left = `${particle.x}px`;
+  element.style.top = `${particle.y}px`;
+  element.style.setProperty('--particle-size', `${size}px`);
+  element.style.setProperty('--particle-lifetime', `${lifetime}ms`);
+  element.addEventListener('animationend', () => {
+    element.remove();
     if (particles.get(cell) === particle) particles.delete(cell);
   }, { once: true });
 
   particles.set(cell, particle);
-  trail.append(particle);
+  trail.append(element);
 }
 
-function emitStripe(x, y, horizontal) {
-  const column = Math.round(x / cellSize);
-  const row = Math.round(y / cellSize);
-
-  for (let offset = -3; offset <= 3; offset++) {
-    const distance = Math.abs(offset);
-    if (Math.random() < distance * 0.2) continue;
-
-    addParticle(
-      column + (horizontal ? 0 : offset),
-      row + (horizontal ? offset : 0),
-      distance
-    );
-  }
+function emitTrailSample(x, y, horizontal, atPointer = false) {
+  const column = Math.round(x / trailCellSize);
+  const row = Math.round(y / trailCellSize);
+  addParticle(column, row, 0);
+  if (!atPointer || Math.random() > 0.65) return;
+  const side = Math.random() < 0.5 ? -1 : 1;
+  addParticle(column + (horizontal ? 0 : side), row + (horizontal ? side : 0), 1);
 }
 
 function samplePointer(event) {
@@ -101,29 +109,29 @@ function samplePointer(event) {
   const y = event.clientY - top;
   if (!lastSample) {
     lastSample = { x, y };
-    emitStripe(x, y, true);
-    return;
+    emitTrailSample(x, y, true);
+  } else {
+    const dx = x - lastSample.x;
+    const dy = y - lastSample.y;
+    const distance = Math.hypot(dx, dy);
+    const steps = Math.floor(distance / trailCellSize);
+    if (steps) {
+      const horizontal = Math.abs(dx) >= Math.abs(dy);
+      const stepX = (dx / distance) * trailCellSize;
+      const stepY = (dy / distance) * trailCellSize;
+
+      for (let step = Math.max(1, steps - 5); step <= steps; step++) {
+        emitTrailSample(lastSample.x + stepX * step, lastSample.y + stepY * step, horizontal, step === steps);
+      }
+      lastSample = { x: lastSample.x + stepX * steps, y: lastSample.y + stepY * steps };
+    }
   }
 
-  const dx = x - lastSample.x;
-  const dy = y - lastSample.y;
-  const distance = Math.hypot(dx, dy);
-  const steps = Math.floor(distance / cellSize);
-  if (steps === 0) return;
-
-  const horizontal = Math.abs(dx) >= Math.abs(dy);
-  const stepX = (dx / distance) * cellSize;
-  const stepY = (dy / distance) * cellSize;
-
-  // Campiona anche lo spazio fra due eventi del puntatore.
-  for (let step = Math.max(1, steps - 19); step <= steps; step++) {
-    emitStripe(lastSample.x + stepX * step, lastSample.y + stepY * step, horizontal);
+  for (const [cell, particle] of particles) {
+    if (particle.wave || Math.hypot(particle.x - x, particle.y - y) <= cellSize * 3.35) continue;
+    particle.element.remove();
+    particles.delete(cell);
   }
-
-  lastSample = {
-    x: lastSample.x + stepX * steps,
-    y: lastSample.y + stepY * steps,
-  };
 }
 
 function spreadWave(column, row, maxColumn, maxRow) {
@@ -171,7 +179,7 @@ function drawWaves(now) {
 
 homePage.addEventListener('click', (event) => {
   if (!canAnimate.matches || !event.detail || (lastPressType || event.pointerType) !== 'mouse' ||
-      event.target.closest('a, button')) return;
+      event.target.closest('.home-preview, a, button')) return;
   const { left, top, width, height } = trail.getBoundingClientRect();
   const column = Math.round((event.clientX - left) / cellSize);
   const row = Math.round((event.clientY - top) / cellSize);
@@ -194,7 +202,7 @@ homePage.addEventListener('pointerdown', (event) => {
 });
 
 homePage.addEventListener('pointermove', (event) => {
-  if (!canAnimate.matches) return;
+  if (movingPreview || !canAnimate.matches) return;
   const movingTouch = event.pointerId === activeTouch;
   const movingMouse = activeTouch === null && event.pointerType === 'mouse';
   if (movingTouch || movingMouse) samplePointer(event);
@@ -216,3 +224,153 @@ homePage.addEventListener('pointerleave', () => {
 window.addEventListener('resize', resetTrail);
 canAnimate.addEventListener('change', resetTrail);
 resetTrail();
+
+let scenarioHovered = false;
+let scenarioFocused = false;
+function syncScenarioPreview() {
+  scenarioFrame.contentDocument?.dispatchEvent(new CustomEvent('scenario-preview-spread', {
+    detail: scenarioHovered || scenarioFocused,
+  }));
+}
+
+scenarioFrame.addEventListener('load', syncScenarioPreview);
+scenarioPreview.addEventListener('pointerenter', event => {
+  if (event.pointerType === 'touch') return;
+  scenarioHovered = true;
+  syncScenarioPreview();
+});
+scenarioPreview.addEventListener('pointerleave', () => {
+  scenarioHovered = false;
+  syncScenarioPreview();
+});
+scenarioPreview.addEventListener('focusin', event => {
+  scenarioFocused = event.target.matches(':focus-visible');
+  syncScenarioPreview();
+});
+scenarioPreview.addEventListener('focusout', () => {
+  scenarioFocused = false;
+  syncScenarioPreview();
+});
+
+let topPreview = 0;
+const previewCards = [...stage.querySelectorAll('.home-preview')];
+const homeTitle = stage.querySelector('.home-title');
+const previewObserver = new ResizeObserver(entries => {
+  for (const { target } of entries) {
+    const frame = target.querySelector('.home-preview-frame');
+    const scale = target.clientWidth / frame.offsetWidth;
+    frame.style.setProperty('--preview-scale', scale);
+  }
+});
+
+for (const [index, card] of previewCards.entries()) {
+  const link = card.querySelector('.home-preview-label');
+  const box = card.querySelector('.home-preview-window');
+  const obstacles = [homeTitle, ...previewCards.filter(other => other !== card)];
+  let offsetX = 0;
+  let offsetY = 0;
+  let press = null;
+  let ignoreClick = false;
+  let pauseUntil = 0;
+
+  function moveCard(x, y, keepClear = false) {
+    const bounds = stage.getBoundingClientRect();
+    const cardRect = card.getBoundingClientRect();
+    const left = cardRect.left - offsetX;
+    const top = cardRect.top - offsetY;
+    const nextX = Math.max(bounds.left - left, Math.min(bounds.right - left - cardRect.width, x));
+    const nextY = Math.max(bounds.top - top, Math.min(bounds.bottom - top - cardRect.height, y));
+    if (keepClear && Math.hypot(nextX - offsetX, nextY - offsetY) < 12) return false;
+    const nextLeft = left + nextX;
+    const nextTop = top + nextY;
+    if (keepClear && obstacles.some(element => {
+      const rect = element.getBoundingClientRect();
+      const insetX = element === homeTitle ? rect.width * 0.28 : 0;
+      const insetY = element === homeTitle ? rect.height * 0.16 : 0;
+      return nextLeft < rect.right - insetX + 6 && nextLeft + cardRect.width > rect.left + insetX - 6 &&
+        nextTop < rect.bottom - insetY + 6 && nextTop + cardRect.height > rect.top + insetY - 6;
+    })) return false;
+
+    offsetX = nextX;
+    offsetY = nextY;
+    card.style.translate = `${offsetX}px ${offsetY}px`;
+    return true;
+  }
+
+  function hop() {
+    if (canAnimate.matches && !document.hidden && !movingPreview && !press &&
+        performance.now() >= pauseUntil && !card.matches(':hover, :focus-within')) {
+      const distance = (1 + Math.floor(Math.random() * 3)) * 24;
+      const step = Math.random() < 0.5 ? -distance : distance;
+      const horizontal = Math.random() < 0.5;
+      const dx = horizontal ? step : 0;
+      const dy = horizontal ? 0 : step;
+      for (const [x, y] of [[dx, dy], [dy, dx], [-dx, -dy], [-dy, -dx]]) {
+        if (moveCard(offsetX + x, offsetY + y, true)) break;
+      }
+    }
+    setTimeout(hop, 950 + Math.random() * 1900);
+  }
+
+  card.addEventListener('pointerdown', event => {
+    if (!event.isPrimary || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    ignoreClick = false;
+    const bounds = stage.getBoundingClientRect();
+    press = { id: event.pointerId, x: event.clientX - bounds.left, y: event.clientY - bounds.top, offsetX, offsetY };
+    link.setPointerCapture(event.pointerId);
+  });
+
+  card.addEventListener('pointermove', event => {
+    if (press?.id !== event.pointerId || !event.buttons) return;
+    const bounds = stage.getBoundingClientRect();
+    const dx = event.clientX - bounds.left - press.x;
+    const dy = event.clientY - bounds.top - press.y;
+    if (movingPreview !== card) {
+      if (Math.hypot(dx, dy) < 5) return;
+      card.setPointerCapture(event.pointerId);
+      movingPreview = card;
+      ignoreClick = true;
+      lastSample = null;
+      card.style.zIndex = ++topPreview;
+      card.classList.add('is-dragging');
+    }
+    moveCard(press.offsetX + dx, press.offsetY + dy);
+  });
+
+  function stopMoving(event) {
+    if (press?.id !== event.pointerId) return;
+    if (event.type === 'lostpointercapture' && event.target !== card) return;
+    press = null;
+    if (movingPreview === card) {
+      movingPreview = null;
+      pauseUntil = performance.now() + 4500;
+    }
+    card.classList.remove('is-dragging');
+  }
+
+  card.addEventListener('pointerup', stopMoving);
+  card.addEventListener('pointercancel', stopMoving);
+  card.addEventListener('lostpointercapture', stopMoving);
+  link.addEventListener('click', event => {
+    if (ignoreClick && event.detail) event.preventDefault();
+    ignoreClick = false;
+  });
+  link.addEventListener('keydown', event => {
+    const arrows = { ArrowLeft: [-20, 0], ArrowRight: [20, 0], ArrowUp: [0, -20], ArrowDown: [0, 20] };
+    if (!event.shiftKey || !Object.hasOwn(arrows, event.key)) return;
+    event.preventDefault();
+    const [dx, dy] = arrows[event.key];
+    card.style.zIndex = ++topPreview;
+    moveCard(offsetX + dx, offsetY + dy);
+  });
+  window.addEventListener('resize', () => moveCard(offsetX, offsetY));
+  previewObserver.observe(box);
+  const initialX = (14 + Math.random() * 22) * (Math.random() < 0.5 ? -1 : 1);
+  const initialY = (12 + Math.random() * 24) * (Math.random() < 0.5 ? -1 : 1);
+  const outwardX = (36 + Math.random() * 9) * (index % 2 ? 1 : -1);
+  for (const [x, y] of [[initialX, initialY], [initialX, 0], [-initialX, 0],
+    [0, initialY], [0, -initialY], [outwardX, 0]]) {
+    if (moveCard(x, y, true)) break;
+  }
+  setTimeout(hop, 1100 + Math.random() * 2100);
+}

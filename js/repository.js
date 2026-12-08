@@ -1,6 +1,7 @@
 document.addEventListener('DOMContentLoaded', () => {
   const cloud = document.getElementById('repoCloud');
   if (!cloud) return;
+  const isPreview = document.documentElement.classList.contains('is-home-preview');
 
   const form = document.getElementById('repoFilters');
   const search = document.getElementById('repoSearch');
@@ -17,8 +18,6 @@ document.addEventListener('DOMContentLoaded', () => {
   const viewport = document.getElementById('repoViewport');
   const tools = form.closest('.repo-tools');
   const toolbar = tools.parentElement;
-  const repository = toolbar.parentElement;
-  const viewToggle = document.getElementById('repoViewToggle');
   const extent = document.getElementById('repoExtent');
   const world = document.getElementById('repoWorld');
   const branch = document.getElementById('repoBranch');
@@ -34,6 +33,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const context = canvas.getContext('2d');
   const accent = getComputedStyle(world).getPropertyValue('--accent').trim();
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const traceDuration = 650;
 
   const keywords = [
     { key: 'calore', cluster: 'health', label: 'Isole di calore', effect: 'Calore' },
@@ -120,7 +120,7 @@ document.addEventListener('DOMContentLoaded', () => {
   let cloudNodes = [];
   let connections = [];
   let opener = null;
-  let circuit = false;
+  let traceStart = null;
   let activeSource = null;
   let zoom = 1;
   let drag = null;
@@ -279,7 +279,9 @@ document.addEventListener('DOMContentLoaded', () => {
       button.toggleAttribute('data-unrelated', Boolean(opener && !visible.has(button)));
       button.toggleAttribute('data-related', Boolean(opener && button !== opener && visible.has(button)));
     }
+    traceStart = opener && !reducedMotion.matches ? performance.now() : null;
     drawConnections();
+    if (traceStart !== null && !animationFrame) animationFrame = requestAnimationFrame(advanceLayout);
   }
 
   function updateExtent() {
@@ -290,6 +292,10 @@ document.addEventListener('DOMContentLoaded', () => {
     world.style.left = `${Math.max(0, (viewport.clientWidth - width) / 2)}px`;
     world.style.top = `${Math.max(0, (viewport.clientHeight - height) / 2)}px`;
     world.style.transform = `scale(${zoom})`;
+    if (isPreview) {
+      world.style.setProperty('--repo-pan-x', `${Math.min(0, viewport.clientWidth - width)}px`);
+      world.style.setProperty('--repo-pan-y', `${Math.min(0, viewport.clientHeight - height)}px`);
+    }
     zoomValue.value = `${Math.round(zoom * 100)}%`;
     zoomOut.disabled = zoom <= 0.1;
     zoomIn.disabled = zoom >= 2.5;
@@ -318,7 +324,7 @@ document.addEventListener('DOMContentLoaded', () => {
       clusters.get(node.cluster).push(node);
     }
 
-    const narrow = width < 600;
+    const narrow = width < 600 && !isPreview;
     const centers = {
       1: [[0.5, 0.5]],
       2: [[0.27, 0.43], [0.72, 0.56]],
@@ -397,7 +403,7 @@ document.addEventListener('DOMContentLoaded', () => {
     settlingFrames = 0;
     const inset = toolbar.offsetTop + Math.min(toolbar.clientHeight, tools.offsetHeight) + 12;
     world.style.setProperty('--repo-hud-space', `${inset}px`);
-    world.style.width = `${viewport.clientWidth}px`;
+    world.style.width = `${viewport.clientWidth * (isPreview ? 1.6 : 1)}px`;
     placeNodes();
     mapWidth = cloud.offsetWidth;
     mapHeight = cloud.offsetHeight;
@@ -416,6 +422,10 @@ document.addEventListener('DOMContentLoaded', () => {
       moveNode(node, x, y);
       node.homeX = node.x;
       node.homeY = node.y;
+    }
+    if (isPreview && mapWidth && mapHeight) {
+      zoom = 1.22 * Math.max(viewport.clientWidth / world.offsetWidth,
+        viewport.clientHeight / world.offsetHeight);
     }
     updateExtent();
     drawConnections();
@@ -448,7 +458,7 @@ document.addEventListener('DOMContentLoaded', () => {
   function settleLayout() {
     const held = drag?.moving ? drag.node : null;
     const locked = node => node.fixed || node === held;
-    const narrow = mapWidth < 600;
+    const narrow = mapWidth < 600 && !isPreview;
     for (const node of cloudNodes) {
       node.nextX = node.x + (node.homeX - node.x) * 0.075;
       node.nextY = node.y + (node.homeY - node.y) * (narrow ? 0.2 : 0.075);
@@ -513,10 +523,15 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   function advanceLayout() {
-    settleLayout();
+    if (settlingFrames) {
+      settleLayout();
+      settlingFrames--;
+    }
+    if (traceStart !== null && (reducedMotion.matches || performance.now() - traceStart >= traceDuration)) {
+      traceStart = null;
+    }
     drawConnections();
-    settlingFrames--;
-    animationFrame = settlingFrames ? requestAnimationFrame(advanceLayout) : 0;
+    animationFrame = settlingFrames || traceStart !== null ? requestAnimationFrame(advanceLayout) : 0;
   }
 
   function drawConnections() {
@@ -531,33 +546,40 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const offsetX = cloud.offsetLeft;
     const offsetY = cloud.offsetTop;
+    const defaultOpacity = isPreview ? 0.36 : 0.24;
     const points = new Map(cloudNodes.map(node => [node, { x: offsetX + node.x + node.dotX, y: offsetY + node.y + node.dotY }]));
+    const progress = traceStart === null || reducedMotion.matches
+      ? 1
+      : Math.min(1, (performance.now() - traceStart) / traceDuration);
     // Paint selected wires last so they stay readable at intersections.
     for (const highlighted of opener ? [false, true] : [false]) {
       for (const [source, related] of connections) {
-        const selected = opener === source.button || opener === related.button;
-        if (selected !== highlighted) continue;
-        const a = points.get(source);
-        const b = points.get(related);
+        const fromRelated = opener === related.button;
+        const selected = opener === source.button || fromRelated;
+        if (highlighted && (!selected || progress === 0)) continue;
+        const a = points.get(fromRelated ? related : source);
+        const b = points.get(fromRelated ? source : related);
         const muted = mutedKinds.has(source.kind) || mutedKinds.has(related.kind);
-        context.strokeStyle = selected ? accent : '#555555';
-        context.globalAlpha = (selected ? 0.93 : opener ? 0.06 : 0.24) * (muted ? 0.18 : 1);
-        context.lineWidth = selected ? 1.65 : 0.8;
+        const elbow = (a.x + b.x) / 2;
+        const length = Math.abs(b.x - a.x) + Math.abs(b.y - a.y);
+        const visibleLength = highlighted ? length * progress : length;
+        context.strokeStyle = highlighted ? accent : '#555555';
+        context.globalAlpha = (highlighted ? 0.93 : opener && !selected ? 0.06 : defaultOpacity) * (muted ? 0.18 : 1);
+        context.lineWidth = highlighted ? 1.65 : 0.8;
+        context.setLineDash(visibleLength < length ? [visibleLength, length] : []);
         context.beginPath();
         context.moveTo(a.x, a.y);
-        if (circuit) {
-          const elbow = (a.x + b.x) / 2;
-          context.lineTo(elbow, a.y);
-          context.lineTo(elbow, b.y);
-          if (!opener || selected) {
-            context.fillStyle = context.strokeStyle;
-            context.fillRect(elbow - 1.5, b.y - 1.5, 3, 3);
-          }
-        }
+        context.lineTo(elbow, a.y);
+        context.lineTo(elbow, b.y);
         context.lineTo(b.x, b.y);
         context.stroke();
+        if (!opener || (highlighted && visibleLength >= Math.abs(elbow - a.x) + Math.abs(b.y - a.y))) {
+          context.fillStyle = context.strokeStyle;
+          context.fillRect(elbow - 1.5, b.y - 1.5, 3, 3);
+        }
       }
     }
+    context.setLineDash([]);
   }
 
   function render() {
@@ -679,12 +701,6 @@ document.addEventListener('DOMContentLoaded', () => {
     render();
   });
   closeButton.addEventListener('click', () => closeDocuments(true));
-  viewToggle.addEventListener('click', () => {
-    circuit = !circuit;
-    viewToggle.setAttribute('aria-pressed', String(circuit));
-    repository.classList.toggle('repo-circuit', circuit);
-    layoutCloud();
-  });
   document.addEventListener('keydown', event => {
     if (event.key !== 'Escape' || !opener) return;
     if (activeSource && opener.dataset.kind !== 'source') {

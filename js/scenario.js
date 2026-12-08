@@ -233,6 +233,8 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   const params = new URLSearchParams(window.location.search);
+  const isPreview = document.documentElement.classList.contains('is-home-preview');
+  let previewExpanded = false;
   loadScenario(params.get('code') || 'TCI-067');
 
   const status = document.getElementById('scenarioViewStatus');
@@ -258,6 +260,7 @@ document.addEventListener('DOMContentLoaded', () => {
     fallbackButton.hidden = false;
     loadState.hidden = false;
     status.textContent = message;
+    if (isPreview) fallbackButton.click();
   }
 
   fallbackButton.addEventListener('click', () => {
@@ -269,19 +272,26 @@ document.addEventListener('DOMContentLoaded', () => {
     viewer.showStack();
     canvas.focus({ preventScroll: true });
   });
-  viewToggle.addEventListener('click', () => {
-    separated = !separated;
+  function setSeparated(next) {
+    separated = next;
     viewToggle.textContent = separated ? 'Riunisci ambiti' : 'Dividi ambiti';
     viewToggle.setAttribute('aria-expanded', String(separated));
     viewer.setSeparated(separated);
-  });
+  }
+  viewToggle.addEventListener('click', () => setSeparated(!separated));
+  if (isPreview) {
+    document.addEventListener('scenario-preview-spread', event => {
+      previewExpanded = event.detail === true;
+      if (viewer && loadState.hidden) setSeparated(previewExpanded);
+    });
+  }
   canvas.addEventListener('webglcontextlost', () => {
     showLoadError('La vista 3D si è interrotta. Ricarica la pagina per riaprirla.');
   });
 
   import('./scenario-3d/viewer.js').then(({ createScenarioViewer }) =>
     createScenarioViewer({
-      viewport, canvas, labels, categoryNames,
+      viewport, canvas, labels, categoryNames, autoRotate: isPreview,
       onProgress(fraction) {
         progress.value = Math.max(progress.value, Math.floor(fraction * 100));
         if (fraction >= 0.6 && status.textContent !== 'Preparazione degli effetti…') {
@@ -300,6 +310,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (viewer !== instance) return;
     loadState.hidden = true;
     viewHelp.hidden = viewToggle.hidden = false;
+    if (isPreview) setSeparated(previewExpanded);
   }).catch(error => {
     console.error('Vista 3D di Lacchiarella:', error);
     showLoadError('Vista 3D non disponibile.');
