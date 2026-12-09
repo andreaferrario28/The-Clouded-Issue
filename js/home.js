@@ -25,18 +25,26 @@ const microgeometryFiles = [
   'valore immobiliare.svg',
 ];
 
-const particles = new Map();
-const maxParticles = 180;
+// Reticolo invisibile: ogni micro-geometria occupa una cella, centrata e dritta.
+const gridCell = 11;                 // lato della cella (px)
+const particleSize = 8;              // lato della micro-geometria (px)
+const trailLifetime = 850;           // durata di un elemento della scia (ms)
+const trailLength = gridCell * 26;   // lunghezza della scia fino alla punta (px)
+const trailRadius = gridCell * 1.6;  // metà della larghezza della scia (px)
+const waveCells = 180;               // ampiezza dell'onda al clic (celle)
+const waveDuration = 750;            // tempo per espandersi del tutto (ms); prima ~1400
+const waveLifetime = 480;            // durata di un elemento dell'onda (ms)
 const waveNeighbors = [
   [-1, 0], [1, 0], [0, -1], [0, 1],
   [-1, -1], [-1, 1], [1, -1], [1, 1],
 ];
+const maxParticles = 1000;
+
+const particles = new Map();
 let effects = [];
 let lastSample = null;
 let activeTouch = null;
 let lastPressType = null;
-let cellSize = 12;
-let trailCellSize = 8;
 let waves = [];
 let waveFrame = 0;
 
@@ -47,8 +55,6 @@ function resetTrail() {
   waves = [];
   cancelAnimationFrame(waveFrame);
   waveFrame = 0;
-  cellSize = 12 * Math.min(1.2, Math.max(0.7, trail.clientWidth / 974));
-  trailCellSize = cellSize * 2 / 3;
 
   if (canAnimate.matches && effects.length === 0) {
     effects = microgeometryFiles.map((file) => {
@@ -60,30 +66,31 @@ function resetTrail() {
   }
 }
 
-function addParticle(column, row, distanceFromCenter, extraLifetime = 0) {
-  const wave = extraLifetime > 0;
-  const cell = `${wave ? 'wave' : 'trail'}:${column},${row}`;
-  if (particles.has(cell)) return;
+function removeParticle(cell) {
+  const particle = particles.get(cell);
+  if (!particle) return;
+  particle.element.remove();
+  particles.delete(cell);
+}
+
+function addParticle(column, row, { lifetime, scale = 1, wave = false, edge = 0 }) {
+  const cell = `${column},${row}`;
+  if (particles.has(cell)) {
+    // L'onda rinnova la cella; la scia non sovrascrive.
+    if (!wave) return;
+    removeParticle(cell);
+  }
 
   const effect = effects[Math.floor(Math.random() * effects.length)];
   if (!effect?.naturalWidth) return;
-
-  if (particles.size >= maxParticles) {
-    const [oldestCell, oldestParticle] = particles.entries().next().value;
-    oldestParticle.element.remove();
-    particles.delete(oldestCell);
-  }
+  if (particles.size >= maxParticles) removeParticle(particles.keys().next().value);
 
   const element = effect.cloneNode();
-  const spacing = wave ? cellSize : trailCellSize;
-  const particle = { element, x: column * spacing, y: row * spacing, wave };
-  const size = cellSize * (wave ? 1 : 0.88) * (0.75 + Math.random() * 0.25 - distanceFromCenter * 0.12);
-  const lifetime = (wave ? 240 + extraLifetime : 740) + Math.random() * 100 - distanceFromCenter * 35;
-
+  const particle = { element, x: (column + 0.5) * gridCell, y: (row + 0.5) * gridCell, wave, edge };
   element.className = 'home-particle';
   element.style.left = `${particle.x}px`;
   element.style.top = `${particle.y}px`;
-  element.style.setProperty('--particle-size', `${size}px`);
+  element.style.setProperty('--particle-size', `${particleSize * scale}px`);
   element.style.setProperty('--particle-lifetime', `${lifetime}ms`);
   element.addEventListener('animationend', () => {
     element.remove();
@@ -94,13 +101,20 @@ function addParticle(column, row, distanceFromCenter, extraLifetime = 0) {
   trail.append(element);
 }
 
-function emitTrailSample(x, y, horizontal, atPointer = false) {
-  const column = Math.round(x / trailCellSize);
-  const row = Math.round(y / trailCellSize);
-  addParticle(column, row, 0);
-  if (!atPointer || Math.random() > 0.65) return;
-  const side = Math.random() < 0.5 ? -1 : 1;
-  addParticle(column + (horizontal ? 0 : side), row + (horizontal ? side : 0), 1);
+// Pennello largo qualche cella: al centro pieno, sui bordi più rado.
+// I bordi vivono meno del centro, così la coda si assottiglia a punta.
+function emitTrailSample(x, y) {
+  const firstColumn = Math.floor((x - trailRadius) / gridCell);
+  const lastColumn = Math.floor((x + trailRadius) / gridCell);
+  const firstRow = Math.floor((y - trailRadius) / gridCell);
+  const lastRow = Math.floor((y + trailRadius) / gridCell);
+  for (let row = firstRow; row <= lastRow; row++) {
+    for (let column = firstColumn; column <= lastColumn; column++) {
+      const edge = Math.hypot((column + 0.5) * gridCell - x, (row + 0.5) * gridCell - y) / trailRadius;
+      if (edge > 1 || (edge > 0.6 && Math.random() < 0.45)) continue;
+      addParticle(column, row, { edge, lifetime: trailLifetime * (1 - edge * 0.8) });
+    }
+  }
 }
 
 function samplePointer(event) {
@@ -109,31 +123,35 @@ function samplePointer(event) {
   const y = event.clientY - top;
   if (!lastSample) {
     lastSample = { x, y };
-    emitTrailSample(x, y, true);
+    emitTrailSample(x, y);
   } else {
+    // Passo più corto della cella, così la scia non salta caselle.
+    const step = gridCell * 0.7;
     const dx = x - lastSample.x;
     const dy = y - lastSample.y;
     const distance = Math.hypot(dx, dy);
-    const steps = Math.floor(distance / trailCellSize);
+    const steps = Math.floor(distance / step);
     if (steps) {
-      const horizontal = Math.abs(dx) >= Math.abs(dy);
-      const stepX = (dx / distance) * trailCellSize;
-      const stepY = (dy / distance) * trailCellSize;
-
-      for (let step = Math.max(1, steps - 5); step <= steps; step++) {
-        emitTrailSample(lastSample.x + stepX * step, lastSample.y + stepY * step, horizontal, step === steps);
+      const stepX = (dx / distance) * step;
+      const stepY = (dy / distance) * step;
+      for (let i = Math.max(1, steps - 60); i <= steps; i++) {
+        emitTrailSample(lastSample.x + stepX * i, lastSample.y + stepY * i);
       }
       lastSample = { x: lastSample.x + stepX * steps, y: lastSample.y + stepY * steps };
     }
   }
 
+  // Coda a serpente: più ci si allontana dal cursore, più la scia si stringe
+  // (restano solo le celle vicine alla linea centrale) fino alla punta.
   for (const [cell, particle] of particles) {
-    if (particle.wave || Math.hypot(particle.x - x, particle.y - y) <= cellSize * 3.35) continue;
-    particle.element.remove();
-    particles.delete(cell);
+    if (particle.wave) continue;
+    const along = Math.hypot(particle.x - x, particle.y - y) / trailLength;
+    if (particle.edge > 1 - along) removeParticle(cell);
   }
 }
 
+// Onda d'urto: una macchia irregolare che cresce tra celle adiacenti,
+// con zone veloci e zone più dense.
 function spreadWave(column, row, maxColumn, maxRow) {
   const pending = [{ column, row, time: 0 }];
   const visited = new Set([`${column},${row}`]);
@@ -141,8 +159,7 @@ function spreadWave(column, row, maxColumn, maxRow) {
   const direction = Math.random() * Math.PI * 2;
   const phase = Math.random() * Math.PI * 2;
 
-  // La macchia cresce tra celle adiacenti, con zone veloci e zone più dense.
-  while (pending.length && cells.length < 135) {
+  while (pending.length && cells.length < waveCells) {
     pending.sort((a, b) => a.time - b.time);
     const cell = pending.shift();
     cells.push(cell);
@@ -157,7 +174,7 @@ function spreadWave(column, row, maxColumn, maxRow) {
 
       const angle = Math.atan2(y - row, x - column);
       const lobes = Math.cos(angle - direction) * 0.26 + Math.cos(3 * (angle - direction)) * 0.3;
-      const texture = Math.sin((x - column) * 0.8 + phase) * Math.cos((y - row) * 0.72);
+      const texture = Math.sin((x - column) * 0.6 + phase) * Math.cos((y - row) * 0.54);
       const delay = Math.hypot(dx, dy) * Math.max(30, 150 - lobes * 160 + texture * 62 + Math.random() * 120);
       pending.push({ column: x, row: y, time: cell.time + delay });
     }
@@ -169,8 +186,12 @@ function drawWaves(now) {
   for (const wave of waves) {
     while (wave.next < wave.cells.length && wave.cells[wave.next].time * wave.scale <= now - wave.start) {
       const cell = wave.cells[wave.next++];
-      const distance = Math.hypot(cell.column - wave.column, cell.row - wave.row);
-      addParticle(cell.column, cell.row, Math.min(3, distance / 3), 450);
+      const distance = Math.min(3, Math.hypot(cell.column - wave.column, cell.row - wave.row) / 4);
+      addParticle(cell.column, cell.row, {
+        wave: true,
+        scale: 1 - distance * 0.12,
+        lifetime: waveLifetime + Math.random() * 100 - distance * 35,
+      });
     }
   }
   waves = waves.filter(wave => wave.next < wave.cells.length);
@@ -181,10 +202,10 @@ homePage.addEventListener('click', (event) => {
   if (!canAnimate.matches || !event.detail || (lastPressType || event.pointerType) !== 'mouse' ||
       event.target.closest('.home-preview, a, button')) return;
   const { left, top, width, height } = trail.getBoundingClientRect();
-  const column = Math.round((event.clientX - left) / cellSize);
-  const row = Math.round((event.clientY - top) / cellSize);
-  const cells = spreadWave(column, row, Math.ceil(width / cellSize), Math.ceil(height / cellSize));
-  const duration = 1400 + Math.random() * 350;
+  const column = Math.floor((event.clientX - left) / gridCell);
+  const row = Math.floor((event.clientY - top) / gridCell);
+  const cells = spreadWave(column, row, Math.ceil(width / gridCell), Math.ceil(height / gridCell));
+  const duration = waveDuration + Math.random() * waveDuration * 0.25;
   const scale = duration / Math.max(1, cells.at(-1).time);
   if (waves.length === 2) waves.shift();
   waves.push({ cells, column, row, scale, start: performance.now(), next: 0 });
@@ -373,4 +394,108 @@ for (const [index, card] of previewCards.entries()) {
     if (moveCard(x, y, true)) break;
   }
   setTimeout(hop, 1100 + Math.random() * 2100);
+}
+
+// Logo animato: parte all'apertura e si ferma quando il logo è completo,
+// prima dell'outro (che nel video inizia a ~7,5 s).
+const logoVideo = homePage.querySelector('.home-logo');
+const logoHoldTime = 6.4;
+// Le finestrelle compaiono a intermittenza, sfasate tra loro, mentre nel logo
+// lampeggiano i triangolini (da ~4,3 s a ~6,1 s del video).
+const previewRevealTime = 4.3;
+const previewRevealSpread = 1100;    // ritardo massimo tra la prima e l'ultima finestrella (ms)
+let previewsRevealed = false;
+
+function revealPreviews() {
+  if (previewsRevealed) return;
+  previewsRevealed = true;
+  for (const card of previewCards) {
+    if (!canAnimate.matches) {
+      card.classList.remove('is-hidden');
+      continue;
+    }
+    setTimeout(() => {
+      card.addEventListener('animationend', function done(event) {
+        if (event.target !== card) return;
+        card.classList.remove('is-flickering');
+        card.removeEventListener('animationend', done);
+      });
+      card.classList.add('is-flickering');
+      card.classList.remove('is-hidden');
+    }, Math.random() * previewRevealSpread);
+  }
+}
+
+if (canAnimate.matches) {
+  for (const card of previewCards) card.classList.add('is-hidden');
+  // Se il video tarda a caricarsi, le finestrelle non restano nascoste.
+  setTimeout(revealPreviews, 9000);
+}
+const logoSources = {
+  // Safari (e tutti i browser su iOS) mostra la trasparenza solo nell'HEVC.
+  hevc: { src: 'Assets/logo/logo%20animation%20leggera.mov', type: 'video/mp4; codecs="hvc1"' },
+  // Chrome, Firefox, Edge: VP9 con alfa. 4K su schermi grandi, 720p su quelli piccoli.
+  webm: { src: 'Assets/logo/logo%20animation%20leggera.webm', type: 'video/webm; codecs="vp9"' },
+  webmSmall: { src: 'Assets/logo/logo%20animation%20leggerissima.webm', type: 'video/webm; codecs="vp9"' },
+};
+
+function chooseLogoSource() {
+  if (navigator.vendor.startsWith('Apple')) return logoSources.hevc;
+  const smallScreen = window.matchMedia('(max-width: 720px), (max-height: 580px)').matches;
+  return smallScreen ? logoSources.webmSmall : logoSources.webm;
+}
+
+function showStaticLogo() {
+  logoVideo?.remove();
+  homeTitle.classList.add('is-static');
+  setTimeout(revealPreviews, 300);
+}
+
+// Se il browser riproduce il video ma ignora il canale alfa, il primo
+// fotogramma (vuoto) risulta opaco: in quel caso si usa l'immagine statica.
+function videoHasAlpha(video) {
+  try {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 1;
+    const context = canvas.getContext('2d', { willReadFrequently: true });
+    context.drawImage(video, 0, 0, 1, 1);
+    return context.getImageData(0, 0, 1, 1).data[3] < 255;
+  } catch {
+    // Canvas non leggibile (es. pagina aperta da file://): ci si fida della scelta del formato.
+    return true;
+  }
+}
+
+function stopAtLogo() {
+  if (logoVideo.currentTime >= previewRevealTime) revealPreviews();
+  if (logoVideo.currentTime < logoHoldTime && !logoVideo.ended) return false;
+  logoVideo.pause();
+  if (Math.abs(logoVideo.currentTime - logoHoldTime) > 0.05) logoVideo.currentTime = logoHoldTime;
+  return true;
+}
+
+function holdLogo() {
+  if (stopAtLogo()) return;
+  if (logoVideo.requestVideoFrameCallback) logoVideo.requestVideoFrameCallback(holdLogo);
+  else requestAnimationFrame(holdLogo);
+}
+
+const logoSource = logoVideo && chooseLogoSource();
+
+if (!logoVideo || !canAnimate.matches || !logoVideo.canPlayType(logoSource.type)) {
+  showStaticLogo();
+} else {
+  logoVideo.addEventListener('error', showStaticLogo);
+  // Rete di sicurezza se i frame non vengono notificati (es. scheda in background).
+  logoVideo.addEventListener('timeupdate', stopAtLogo);
+  logoVideo.addEventListener('ended', stopAtLogo);
+  logoVideo.addEventListener('loadeddata', () => {
+    if (!videoHasAlpha(logoVideo)) {
+      showStaticLogo();
+      return;
+    }
+    logoVideo.classList.add('is-ready');
+    logoVideo.play().then(holdLogo).catch(showStaticLogo);
+  }, { once: true });
+  logoVideo.src = logoSource.src;
 }

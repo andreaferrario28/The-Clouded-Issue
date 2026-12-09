@@ -312,13 +312,34 @@ main {
   place-items: center;
 }
 
+/* Il box del titolo coincide con il logo; il video (16:9, con margini
+   trasparenti) sborda in modo che il logo al suo interno cada nel box. */
 .home-title {
+  position: relative;
   z-index: 1;
   width: min(49vw, 52rem);
-  aspect-ratio: 3229 / 1915;
-  background: url('../Assets/logo.svg') center / contain no-repeat;
+  aspect-ratio: 1305 / 821;
   pointer-events: none;
   user-select: none;
+}
+
+.home-logo {
+  position: absolute;
+  top: -15.71%;
+  left: -23.52%;
+  width: 147.13%;
+  height: 131.55%;
+  max-width: none;
+  object-fit: contain;
+  opacity: 0;
+}
+
+.home-logo.is-ready {
+  opacity: 1;
+}
+
+.home-title.is-static {
+  background: url('../Assets/logo/logo-finale.png') center / 147.13% auto no-repeat;
 }
 
 .home-trail {
@@ -335,6 +356,27 @@ main {
   height: var(--particle-size);
   object-fit: contain;
   animation: home-particle-fade var(--particle-lifetime) linear both;
+}
+
+/* Comparsa a intermittenza delle finestrelle (vedi js/home.js). */
+.home-preview.is-hidden {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.home-preview.is-flickering {
+  animation: home-preview-flicker 650ms step-end both;
+}
+
+@keyframes home-preview-flicker {
+  0% { opacity: 0; }
+  10% { opacity: 1; }
+  18% { opacity: 0; }
+  32% { opacity: 1; }
+  40% { opacity: 0; }
+  50% { opacity: 0.7; }
+  58% { opacity: 0; }
+  70%, 100% { opacity: 1; }
 }
 
 .home-previews {
@@ -1727,6 +1769,15 @@ main {
 /* Viste incorporate nelle finestre della homepage */
 .is-home-preview {
   --header-h: 0px;
+}
+
+/* Nessuna scrollbar visibile, in nessuna pagina: si scorre comunque. */
+* {
+  scrollbar-width: none;
+}
+
+::-webkit-scrollbar {
+  display: none;
 }
 
 .is-home-preview .site-header,
