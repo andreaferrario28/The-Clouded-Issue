@@ -29,7 +29,7 @@ export function createDotMesh({ max, color, stroke = null, strokeWidth = 0.34, r
   g.setAttribute('aInfo', info);
   const mat = new THREE.ShaderMaterial({
     uniforms: {
-      uFill: { value: new THREE.Color(stroke ? '#ffffff' : color) },
+      uFill: { value: new THREE.Color(stroke ? '#f1f1f1' : color) },
       uStroke: { value: new THREE.Color(stroke || color) },
       uStrokeW: { value: stroke ? strokeWidth : 0 },
       uSize: { value: radius * scale },

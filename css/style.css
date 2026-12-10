@@ -20,7 +20,7 @@
 }
 
 :root {
-  --bg: #EDEEE9;
+  --bg: #F1F1F1;
   --surface: var(--bg);
   --ink: #555555;
   --muted: #6B6B6B;
@@ -429,7 +429,7 @@ main {
   max-width: 100%;
   padding: 0.28rem 0.48rem;
   background: var(--accent);
-  color: #fff;
+  color: var(--surface);
   font-size: clamp(0.78rem, 1.25vw, 0.94rem);
   line-height: 1.3;
   cursor: grab;
@@ -1554,7 +1554,7 @@ main {
 
 .repo-word[data-related]:not([data-muted]) .repo-word-text {
   background-size: 100% 100%;
-  color: #fff;
+  color: var(--surface);
   -webkit-text-stroke: 0;
 }
 

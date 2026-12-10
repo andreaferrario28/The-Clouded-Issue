@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { FX_GLSL } from './effects.js';
 
 const COLORS = {
-  BASE: '#f1f1ed',
+  BASE: '#f1f1f1',
   CENTRO_ABITATO: '#ecece8',
   CAMPI: '#e4e5de',
   RETI_ELETTRICHE: '#c2c2bd',
