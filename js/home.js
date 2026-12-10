@@ -396,14 +396,17 @@ for (const [index, card] of previewCards.entries()) {
   setTimeout(hop, 1100 + Math.random() * 2100);
 }
 
-// Logo animato: parte all'apertura e si ferma quando il logo è completo,
-// prima dell'outro (che nel video inizia a ~7,5 s).
+// Logo animato: i video "logo intro" sono l'animazione originale tagliata da
+// 3,9 s a 6,6 s, cioè partono con le outlines già costruite (primo fotogramma)
+// e mostrano solo il riempimento rosso. Il video si ferma a logo completo.
 const logoVideo = homePage.querySelector('.home-logo');
-const logoHoldTime = 6.4;
+const logoHoldTime = 2.5;
+// Velocità di riproduzione del logo (1 = velocità originale del video).
+const logoPlaybackRate = 1.6;
 // Le finestrelle compaiono a intermittenza, sfasate tra loro, mentre nel logo
-// lampeggiano i triangolini (da ~4,3 s a ~6,1 s del video).
-const previewRevealTime = 4.3;
-const previewRevealSpread = 1100;    // ritardo massimo tra la prima e l'ultima finestrella (ms)
+// lampeggiano i triangolini (da ~0,4 s a ~2,2 s del video).
+const previewRevealTime = 0.4;
+const previewRevealSpread = 600;     // ritardo massimo tra la prima e l'ultima finestrella (ms)
 let previewsRevealed = false;
 
 function revealPreviews() {
@@ -429,14 +432,14 @@ function revealPreviews() {
 if (canAnimate.matches) {
   for (const card of previewCards) card.classList.add('is-hidden');
   // Se il video tarda a caricarsi, le finestrelle non restano nascoste.
-  setTimeout(revealPreviews, 9000);
+  setTimeout(revealPreviews, 4000);
 }
 const logoSources = {
   // Safari (e tutti i browser su iOS) mostra la trasparenza solo nell'HEVC.
-  hevc: { src: 'Assets/logo/logo%20animation%20leggera.mov', type: 'video/mp4; codecs="hvc1"' },
+  hevc: { src: 'Assets/logo/logo%20intro.mov', type: 'video/mp4; codecs="hvc1"' },
   // Chrome, Firefox, Edge: VP9 con alfa. 4K su schermi grandi, 720p su quelli piccoli.
-  webm: { src: 'Assets/logo/logo%20animation%20leggera.webm', type: 'video/webm; codecs="vp9"' },
-  webmSmall: { src: 'Assets/logo/logo%20animation%20leggerissima.webm', type: 'video/webm; codecs="vp9"' },
+  webm: { src: 'Assets/logo/logo%20intro.webm', type: 'video/webm; codecs="vp9"' },
+  webmSmall: { src: 'Assets/logo/logo%20intro%20leggera.webm', type: 'video/webm; codecs="vp9"' },
 };
 
 function chooseLogoSource() {
@@ -494,7 +497,9 @@ if (!logoVideo || !canAnimate.matches || !logoVideo.canPlayType(logoSource.type)
       showStaticLogo();
       return;
     }
+    // Il primo fotogramma (outlines complete) compare subito, poi parte il rosso.
     logoVideo.classList.add('is-ready');
+    logoVideo.defaultPlaybackRate = logoVideo.playbackRate = logoPlaybackRate;
     logoVideo.play().then(holdLogo).catch(showStaticLogo);
   }, { once: true });
   logoVideo.src = logoSource.src;

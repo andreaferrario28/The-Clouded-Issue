@@ -365,7 +365,7 @@ main {
 }
 
 .home-preview.is-flickering {
-  animation: home-preview-flicker 650ms step-end both;
+  animation: home-preview-flicker 420ms step-end both;
 }
 
 @keyframes home-preview-flicker {
